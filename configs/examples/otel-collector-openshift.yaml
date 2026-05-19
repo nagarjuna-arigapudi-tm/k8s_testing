@@ -1,0 +1,110 @@
+# Example ktest suite targeting OpenShift. Compared to the
+# otel-collector.yaml suite this:
+#   - sets environment: openshift, which unlocks the openshift-scoped
+#     tests (Routes, SCC compatibility)
+#   - assumes the chart renders Route resources alongside Service
+#   - opts in to restricted-v2 SCC enforcement
+#
+# Run with:  ./bin/ktest -config configs/examples/otel-collector-openshift.yaml
+
+suite_name: "otel-collector openshift checks"
+app: "otel-collector"
+environment: "openshift"
+engine: "terratest"
+
+helm:
+  chart_repo:
+    url: "https://open-telemetry.github.io/opentelemetry-helm-charts"
+    name: "open-telemetry"
+    chart: "opentelemetry-collector"
+    version: "0.92.0"
+  release_name: "otel-collector"
+  namespace: "openshift-otel"
+  set_values:
+    mode: "deployment"
+    # Tell the chart to render a Route. The actual values key may vary
+    # by chart version; this is illustrative.
+    route.enabled: "true"
+    route.host: "otel.apps.example.openshift.com"
+    image.repository: "ghcr.io/open-telemetry/opentelemetry-collector-contrib"
+    image.digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+tests:
+  no_deploy:
+    # generic kubernetes tests still apply
+    - id: artifact_manifest_consistency
+    - id: exposed_ports_vs_container_ports
+    - id: service_target_vs_container_ports
+    - id: sidecar_port_collision
+    - id: probe_port_vs_listening_port
+    - id: image_user_vs_security_context
+    - id: declared_volumes_vs_mounted_volumes
+    - id: required_env_vars
+    - id: configmap_secret_refs_exist
+    - id: resource_requests_vs_limits
+    - id: resource_limits_set
+    - id: oci_image_digest_pinning
+    - id: image_registry_policy
+    - id: serviceaccount_rbac_consistency
+    # openshift-only
+    - id: route_backend_service_exists
+    - id: route_backend_port_consistency
+    - id: route_tls_termination_valid
+    - id: route_host_uniqueness
+    - id: route_https_enforcement
+    - id: route_wildcard_policy_allowed
+    - id: scc_restricted_v2_compatibility
+    - id: scc_no_host_namespace_use
+    # otel-collector specific (cross-distro)
+    - id: otel_otlp_ports_present
+    - id: otel_pipelines_well_formed
+    - id: otel_required_receivers_present
+    - id: otel_required_exporters_present
+
+  deploy: []
+
+explicit_dependencies:
+  - test: otel_pipelines_well_formed
+    requires:
+      - artifact_manifest_consistency
+
+app_params:
+  otel-collector:
+    image_registry_policy:
+      allowed_registries:
+        - "ghcr.io/open-telemetry"
+        - "registry.redhat.io"
+        - "quay.io/openshift-logging"
+
+    # Routes
+    route_https_enforcement:
+      require_https: true
+    route_wildcard_policy_allowed:
+      allowed_wildcard_policies:
+        - "None"
+        - ""  # empty is treated as None by OpenShift
+    route_backend_service_exists:
+      # Services produced by other charts in the same namespace can be
+      # whitelisted here so cross-chart references don't fail.
+      external_services: []
+
+    # SCC
+    scc_restricted_v2_compatibility:
+      enforce: true
+      # Add volume kinds your workload legitimately needs beyond the
+      # default restricted-v2 allow-list.
+      allowed_volumes: []
+
+    # otel-collector
+    otel_otlp_ports_present:
+      otlp_grpc_port: 4317
+      otlp_http_port: 4318
+    otel_required_receivers_present:
+      required_receivers:
+        - "otlp"
+    otel_required_exporters_present:
+      required_exporters:
+        - "logging"
+
+logging:
+  level: "info"

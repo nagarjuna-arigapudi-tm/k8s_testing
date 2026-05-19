@@ -1,0 +1,97 @@
+# Example ktest suite for the OpenTelemetry Collector helm chart.
+# Run with:  ./bin/ktest -config configs/examples/otel-collector.yaml
+
+suite_name: "otel-collector basic checks"
+app: "otel-collector"
+engine: "terratest"
+
+helm:
+  # Reference the upstream chart. The runner will helm pull it on demand
+  # into a temp dir. To work fully offline, switch to chart_path:.
+  chart_repo:
+    url: "https://open-telemetry.github.io/opentelemetry-helm-charts"
+    name: "open-telemetry"
+    chart: "opentelemetry-collector"
+    version: "0.92.0"
+  release_name: "otel-collector"
+  namespace: "observability"
+  set_values:
+    mode: "deployment"
+    # Pin by digest so the digest-pinning test passes. Replace this
+    # with the digest you've verified for your supply chain.
+    image.repository: "otel/opentelemetry-collector-contrib"
+    image.digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+tests:
+  no_deploy:
+    - id: artifact_manifest_consistency
+    - id: exposed_ports_vs_container_ports
+    - id: service_target_vs_container_ports
+    - id: ingress_backend_port_consistency
+      enabled: false  # off until ingress is enabled in values
+    - id: sidecar_port_collision
+    - id: probe_port_vs_listening_port
+    - id: image_user_vs_security_context
+    - id: declared_volumes_vs_mounted_volumes
+    - id: tls_cert_paths_match_mounts
+    - id: required_env_vars
+    - id: configmap_secret_refs_exist
+    - id: resource_requests_vs_limits
+    - id: resource_limits_set
+    - id: jvm_heap_vs_memory_limit
+    - id: oci_image_digest_pinning
+    - id: image_registry_policy
+    - id: image_pull_secret_declared
+    - id: serviceaccount_rbac_consistency
+    - id: rolebindings_reference_known_subjects
+    # otel-collector specific
+    - id: otel_otlp_ports_present
+    - id: otel_pipelines_well_formed
+    - id: otel_required_receivers_present
+    - id: otel_required_exporters_present
+
+  deploy: []  # initial phase focuses on no_deploy only
+
+# Explicit dependencies in addition to the ones declared in code.
+# Useful when a config-time choice introduces an ordering constraint
+# the test author couldn't predict.
+explicit_dependencies:
+  - test: otel_pipelines_well_formed
+    requires:
+      - artifact_manifest_consistency
+
+# Per-app, per-test parameters. Tests read these via Context.AppParams.
+app_params:
+  otel-collector:
+    image_registry_policy:
+      allowed_registries:
+        - "docker.io/otel"
+        - "ghcr.io/open-telemetry"
+        - "quay.io/openshift-logging"
+    image_pull_secret_declared:
+      # Treat these as public — no pull secret expected for them.
+      public_registries:
+        - "docker.io"
+        - "ghcr.io"
+        - "quay.io"
+    image_labels_present:
+      required_labels:
+        - "org.opencontainers.image.source"
+        - "org.opencontainers.image.version"
+    required_env_vars:
+      required_env:
+        - "GOMEMLIMIT"
+    tls_cert_paths_match_mounts:
+      tls_paths: []  # add when mTLS is enabled in values
+    otel_otlp_ports_present:
+      otlp_grpc_port: 4317
+      otlp_http_port: 4318
+    otel_required_receivers_present:
+      required_receivers:
+        - "otlp"
+    otel_required_exporters_present:
+      required_exporters:
+        - "logging"
+
+logging:
+  level: "info"

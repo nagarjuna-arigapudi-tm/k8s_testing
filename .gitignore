@@ -1,0 +1,40 @@
+# --- Build outputs --------------------------------------------------
+# Directories the Makefile and CI write into.
+bin/
+dist/
+
+# Go binaries that land at the repo root when someone runs
+# `go build ./cmd/ktest` instead of `make build`. Anchored with a
+# leading `/` so directories named ktest in subpackages aren't ignored.
+/ktest
+
+# Go test binaries (`go test -c`) and coverage/profile output.
+*.test
+*.out
+coverage.*
+*.prof
+*.pprof
+
+# Cross-platform executable / library extensions. Catches anything
+# checked in by accident from a Windows or Linux build.
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.a
+*.o
+
+# --- Dependencies / vendor caches -----------------------------------
+vendor/
+
+# --- Local helm chart and image caches ------------------------------
+.terratest-*
+tmp/
+charts-cache/
+
+# --- Editor / OS ----------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+*.swp
