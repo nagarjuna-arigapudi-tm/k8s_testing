@@ -1,0 +1,190 @@
+# Phase 2: Comprehensive Test Suite Example
+# This configuration demonstrates all Phase 2 tests and their parameters.
+# Use this as a template for your own Helm chart validation.
+
+suite_name: "phase2-comprehensive"
+app: "generic"
+environment: "kubernetes"
+engine: "terratest"
+
+helm:
+  chart_path: "./charts/example-app"
+  release_name: "example-app"
+  namespace: "default"
+  values_files:
+    - "./values.yaml"
+  set:
+    image.tag: "v1.0.0"
+
+tests:
+  no_deploy:
+    # ========== IMAGE VALIDATION ==========
+    # Ensure images are properly referenced and compatible
+    - id: artifact_manifest_consistency
+    - id: image_registry_policy
+    - id: image_labels_present
+    - id: oci_image_digest_pinning
+    - id: image_pull_secret_declared
+
+    # Phase 2: Architecture & Distroless
+    - id: image_architecture_compatibility
+    - id: distroless_image_compatibility
+
+    # ========== NETWORKING & PORTS ==========
+    # Validate port configurations and service routing
+    - id: exposed_ports_vs_container_ports
+    - id: service_target_vs_container_ports
+    - id: ingress_backend_port_consistency
+    - id: probe_port_vs_listening_port
+    - id: sidecar_port_collision
+
+    # Phase 2: Health endpoints
+    - id: health_endpoint_vs_probes
+
+    # ========== RUNTIME & STARTUP ==========
+    # Phase 2: Application startup validation
+    - id: entrypoint_cmd_vs_startup
+    - id: init_container_dependencies
+
+    # ========== STORAGE & VOLUMES ==========
+    # Validate volume mounts and persistent storage
+    - id: declared_volumes_vs_mounted_volumes
+    - id: tls_cert_paths_match_mounts
+    - id: mounted_secret_file_paths_exist
+    - id: volume_permissions_vs_security_context
+
+    # ========== CONFIGURATION & SECRETS ==========
+    # Validate environment and secret configuration
+    - id: required_env_vars
+    - id: configmap_secret_refs_exist
+
+    # ========== SECURITY ==========
+    # Security and access control validation
+    - id: image_user_vs_security_context
+    - id: non_root_image_vs_psa
+    - id: readonly_root_filesystem_compatibility
+    - id: capability_app_requirement
+
+    # ========== RBAC & PERMISSIONS ==========
+    # Role-based access control validation
+    - id: serviceaccount_rbac_consistency
+    - id: rolebindings_reference_known_subjects
+
+    # ========== RESOURCE MANAGEMENT ==========
+    # CPU/memory and resource limit validation
+    - id: resource_requests_vs_limits
+    - id: resource_limits_set
+    - id: jvm_heap_vs_memory_limit
+
+# Application-specific parameters for Phase 2 tests
+app_params:
+  # ========== IMAGE VALIDATION PARAMS ==========
+
+  image_architecture_compatibility:
+    # List supported CPU architectures (amd64, arm64, ppc64le, etc.)
+    supported_architectures: ["amd64"]
+
+  distroless_image_compatibility:
+    # Set to true if app requires shell/debug tools (prevents distroless images)
+    requires_debugging_tools: false
+
+  image_registry_policy:
+    # Restrict images to specific registries for supply chain security
+    allowed_registries:
+      - "docker.io"
+      - "gcr.io"
+      - "ghcr.io"
+
+  image_labels_present:
+    # Require specific OCI/SBOM metadata labels
+    required_labels:
+      - "org.opencontainers.image.source"
+      - "org.opencontainers.image.version"
+
+  image_pull_secret_declared:
+    # List public registries that don't need pull secrets
+    public_registries:
+      - "docker.io"
+      - "gcr.io"
+      - "ghcr.io"
+
+  # ========== NETWORKING PARAMS ==========
+
+  health_endpoint_vs_probes:
+    # List endpoints that the app actually exposes for health checks
+    health_endpoints:
+      - "/healthz"
+      - "/readyz"
+      - "/livez"
+      - "/metrics"
+
+  # ========== STORAGE PARAMS ==========
+
+  declared_volumes_vs_mounted_volumes:
+    # (Automatic validation; no params needed)
+
+  tls_cert_paths_match_mounts:
+    # Paths where app expects TLS certificates to be mounted
+    tls_paths:
+      - "/etc/tls/certs"
+      - "/etc/tls/keys"
+
+  mounted_secret_file_paths_exist:
+    # Paths that must be mounted from Secret/ConfigMap volumes
+    required_paths:
+      - "/etc/config"
+      - "/etc/secrets"
+
+  volume_permissions_vs_security_context:
+    # Expected fsGroup GID for mounted PVCs
+    expected_fs_group: 2000
+
+  # ========== CONFIGURATION PARAMS ==========
+
+  required_env_vars:
+    # Environment variables the app requires to be set
+    required_env:
+      - "APP_NAME"
+      - "LOG_LEVEL"
+      - "SERVER_PORT"
+
+  configmap_secret_refs_exist:
+    # References to ConfigMaps/Secrets not created by this chart
+    external_refs: []
+
+  # ========== SECURITY PARAMS ==========
+
+  image_user_vs_security_context:
+    # (Automatic validation; no params needed)
+
+  non_root_image_vs_psa:
+    # Set true if deploying under Kubernetes Pod Security Standards (restricted)
+    requires_psa_restricted: false
+
+  readonly_root_filesystem_compatibility:
+    # Paths the app needs write access to when readOnlyRootFilesystem=true
+    write_paths:
+      - "/tmp"
+      - "/var/tmp"
+      - "/var/cache"
+
+  capability_app_requirement:
+    # Linux capabilities the app requires (case-insensitive)
+    required_capabilities: []
+    # Example: ["NET_BIND_SERVICE", "SYS_RESOURCE"]
+
+  # ========== RBAC PARAMS ==========
+
+  serviceaccount_rbac_consistency:
+    # ServiceAccounts not created by this chart
+    external_service_accounts: []
+
+  rolebindings_reference_known_subjects:
+    # ServiceAccounts that may be referenced but not created
+    external_service_accounts: []
+
+  # ========== RESOURCE PARAMS ==========
+
+  resource_limits_set:
+    # Container names exempt from requiring resource limits
+    exempt_containers: []

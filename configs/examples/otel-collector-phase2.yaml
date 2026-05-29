@@ -1,0 +1,211 @@
+# Phase 2: OTel Collector Comprehensive Test Suite
+# This configuration validates OpenTelemetry Collector Helm chart deployments
+# with Phase 2 enhancements covering architecture compatibility, health endpoints,
+# and runtime startup validation.
+
+suite_name: "otel-collector-phase2"
+app: "otel-collector"
+environment: "kubernetes"
+engine: "terratest"
+
+helm:
+  chart_path: "./charts/opentelemetry-collector"
+  release_name: "otel-collector"
+  namespace: "otel-system"
+  values_files:
+    - "./values.yaml"
+    - "./values-prod.yaml"
+  set:
+    image.tag: "0.88.0"
+    mode: "deployment"
+
+tests:
+  no_deploy:
+    # ========== OTEL COLLECTOR SPECIFIC ==========
+    # Validate OpenTelemetry Collector configuration
+    - id: otel_pipelines_well_formed
+    - id: otel_required_receivers_present
+    - id: otel_required_exporters_present
+    - id: otel_otlp_ports_present
+
+    # ========== PHASE 2: IMAGE VALIDATION ==========
+    # Architecture and compatibility validation
+    - id: image_architecture_compatibility
+    - id: distroless_image_compatibility
+    - id: artifact_manifest_consistency
+
+    # Image security and governance
+    - id: image_registry_policy
+    - id: image_labels_present
+    - id: oci_image_digest_pinning
+    - id: image_pull_secret_declared
+
+    # ========== PHASE 2: HEALTH & STARTUP ==========
+    # Critical for production OTel Collector deployments
+    - id: health_endpoint_vs_probes
+    - id: entrypoint_cmd_vs_startup
+
+    # ========== NETWORKING & PORTS ==========
+    # OTel Collector exposes multiple receiver ports
+    - id: exposed_ports_vs_container_ports
+    - id: service_target_vs_container_ports
+    - id: ingress_backend_port_consistency
+    - id: probe_port_vs_listening_port
+    - id: sidecar_port_collision
+
+    # ========== RUNTIME & STARTUP ==========
+    - id: init_container_dependencies
+
+    # ========== STORAGE & VOLUMES ==========
+    # OTel Collector may need persistent volumes for queue storage
+    - id: declared_volumes_vs_mounted_volumes
+    - id: tls_cert_paths_match_mounts
+    - id: mounted_secret_file_paths_exist
+    - id: volume_permissions_vs_security_context
+
+    # ========== CONFIGURATION & SECRETS ==========
+    # OTel Collector config passed via ConfigMap
+    - id: required_env_vars
+    - id: configmap_secret_refs_exist
+
+    # ========== SECURITY ==========
+    # OTel Collector should run as non-root
+    - id: image_user_vs_security_context
+    - id: non_root_image_vs_psa
+    - id: readonly_root_filesystem_compatibility
+    - id: capability_app_requirement
+
+    # ========== RBAC & PERMISSIONS ==========
+    # OTel Collector needs specific RBAC for k8s attributes processor
+    - id: serviceaccount_rbac_consistency
+    - id: rolebindings_reference_known_subjects
+
+    # ========== RESOURCE MANAGEMENT ==========
+    # Critical for production stability
+    - id: resource_requests_vs_limits
+    - id: resource_limits_set
+    - id: jvm_heap_vs_memory_limit
+
+app_params:
+  # ========== PHASE 2: IMAGE VALIDATION ==========
+
+  image_architecture_compatibility:
+    # OTel Collector supports multiple architectures
+    supported_architectures:
+      - "amd64"
+      - "arm64"
+      - "ppc64le"
+
+  distroless_image_compatibility:
+    # OTel Collector official image is distroless
+    # Set to false to allow/require distroless
+    # Set to true if using debug variant or need shell access
+    requires_debugging_tools: false
+
+  image_registry_policy:
+    # OTel Collector official images from OpenTelemetry registry
+    allowed_registries:
+      - "otel"
+      - "ghcr.io/open-telemetry"
+      - "docker.io/otel"
+
+  image_labels_present:
+    required_labels:
+      - "org.opencontainers.image.source"
+      - "org.opencontainers.image.version"
+
+  image_pull_secret_declared:
+    public_registries:
+      - "docker.io"
+      - "ghcr.io"
+
+  # ========== PHASE 2: HEALTH & STARTUP ==========
+
+  health_endpoint_vs_probes:
+    # OTel Collector exposes health check endpoint on port 13133
+    health_endpoints:
+      - "/healthz"        # Liveness probe
+      - "/ready"          # Readiness probe
+      - "/metrics"        # Prometheus metrics
+
+  # entrypoint_cmd_vs_startup: (automatic validation)
+
+  # ========== NETWORKING & PORTS ==========
+
+  # OTel Collector receiver ports (default bindings)
+  # These are validated by otel_otlp_ports_present
+  # but explicit port mapping should be declared in containerPorts
+
+  # ========== STORAGE & VOLUMES ==========
+
+  declared_volumes_vs_mounted_volumes:
+    # OTel Collector typically doesn't declare VOLUMEs
+    skip: false
+
+  tls_cert_paths_match_mounts:
+    # Paths for TLS if using TLS-secured receivers
+    tls_paths:
+      - "/etc/otel/certs"
+      - "/etc/otel/keys"
+
+  mounted_secret_file_paths_exist:
+    required_paths:
+      - "/etc/otel/config"  # Config file from ConfigMap
+
+  volume_permissions_vs_security_context:
+    # OTel Collector writes to PVC if using persistent queue
+    expected_fs_group: 10001  # Default OTel user GID
+
+  # ========== CONFIGURATION & SECRETS ==========
+
+  required_env_vars:
+    # Critical environment variables for OTel Collector
+    required_env:
+      - "GOGC"                    # Go garbage collection tuning
+      - "GOMEMLIMIT"              # Go memory limit (Go 1.19+)
+      - "OTEL_RESOURCE_ATTRIBUTES" # Resource attributes
+
+  configmap_secret_refs_exist:
+    # OTel config typically in ConfigMap not created by chart
+    external_refs:
+      - "ConfigMap/otel-collector-config"
+
+  # ========== SECURITY ==========
+
+  image_user_vs_security_context:
+    # OTel official image runs as user 10001 (otel)
+    skip: false
+
+  non_root_image_vs_psa:
+    # Enforce PSA restricted compliance
+    requires_psa_restricted: true
+
+  readonly_root_filesystem_compatibility:
+    # OTel Collector can run with readonly root
+    write_paths:
+      - "/tmp"
+      - "/var/tmp"
+      - "/var/lib/otel"  # For persistent queue storage
+
+  capability_app_requirement:
+    # OTel Collector typically needs no special capabilities
+    required_capabilities: []
+
+  # ========== RBAC & PERMISSIONS ==========
+
+  serviceaccount_rbac_consistency:
+    # k8s attributes processor needs ClusterRole
+    external_service_accounts: []
+
+  rolebindings_reference_known_subjects:
+    external_service_accounts: []
+
+  # ========== RESOURCE MANAGEMENT ==========
+
+  resource_limits_set:
+    # All containers should have limits
+    exempt_containers: []
+
+  jvm_heap_vs_memory_limit:
+    # OTel Collector is not Java, skip JVM checks
+    skip: true
