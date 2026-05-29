@@ -47,6 +47,22 @@ func init() {
 		Category:    framework.CategoryNoDeploy,
 		Run:         artifactManifestConsistency,
 	})
+
+	framework.Register(framework.Test{
+		ID:          "image_architecture_compatibility",
+		Name:        "Image architecture compatible with deployment",
+		Description: "Image architecture (amd64, arm64, etc) must be compatible with expected node architectures declared in app_params.",
+		Category:    framework.CategoryNoDeploy,
+		Run:         imageArchitectureCompatibility,
+	})
+
+	framework.Register(framework.Test{
+		ID:          "distroless_image_compatibility",
+		Name:        "Distroless images have required tooling",
+		Description: "If app_params.requires_debugging_tools is true, distroless images must not be used (they lack shell and standard debugging utilities).",
+		Category:    framework.CategoryNoDeploy,
+		Run:         distrolessImageCompatibility,
+	})
 }
 
 func ociImageDigestPinning(ctx *framework.Context) error {
@@ -221,6 +237,95 @@ func registryOf(image string) string {
 func anyPrefix(prefixes []string, s string) bool {
 	for _, p := range prefixes {
 		if s == p || strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func imageArchitectureCompatibility(ctx *framework.Context) error {
+	supportedArch := stringSliceParam(ctx.AppParams, "image_architecture_compatibility", "supported_architectures", nil)
+	if len(supportedArch) == 0 {
+		return nil
+	}
+	supported := map[string]bool{}
+	for _, a := range supportedArch {
+		supported[a] = true
+	}
+
+	pods, err := ctx.PodSpecs()
+	if err != nil {
+		return err
+	}
+	var violations []string
+	checked := map[string]bool{}
+	for _, p := range pods {
+		for _, c := range p.PodSpec.Containers {
+			if checked[c.Image] {
+				continue
+			}
+			checked[c.Image] = true
+			info, err := ctx.Image(c.Image)
+			if err != nil {
+				return fmt.Errorf("%s/%s container %s: %w", p.Kind, p.Name, c.Name, err)
+			}
+			if !supported[info.Architecture] {
+				violations = append(violations, fmt.Sprintf(
+					"image %s: architecture %s not in supported list (%v)",
+					c.Image, info.Architecture, supportedArch))
+			}
+		}
+		for _, c := range p.PodSpec.InitContainers {
+			if checked[c.Image] {
+				continue
+			}
+			checked[c.Image] = true
+			info, err := ctx.Image(c.Image)
+			if err != nil {
+				return fmt.Errorf("%s/%s initContainer %s: %w", p.Kind, p.Name, c.Name, err)
+			}
+			if !supported[info.Architecture] {
+				violations = append(violations, fmt.Sprintf(
+					"initContainer image %s: architecture %s not in supported list (%v)",
+					c.Image, info.Architecture, supportedArch))
+			}
+		}
+	}
+	return joinViolations(violations)
+}
+
+func distrolessImageCompatibility(ctx *framework.Context) error {
+	requiresTools := boolParam(ctx.AppParams, "distroless_image_compatibility", "requires_debugging_tools", false)
+	if !requiresTools {
+		return nil
+	}
+
+	pods, err := ctx.PodSpecs()
+	if err != nil {
+		return err
+	}
+	var violations []string
+	checked := map[string]bool{}
+	for _, p := range pods {
+		for _, c := range p.PodSpec.Containers {
+			if checked[c.Image] {
+				continue
+			}
+			checked[c.Image] = true
+			if isDistrolessImage(c.Image) {
+				violations = append(violations, fmt.Sprintf(
+					"image %s: distroless image incompatible with requires_debugging_tools=true",
+					c.Image))
+			}
+		}
+	}
+	return joinViolations(violations)
+}
+
+func isDistrolessImage(image string) bool {
+	distrolessRegistries := []string{"gcr.io/distroless", "ghcr.io/distroless"}
+	for _, reg := range distrolessRegistries {
+		if strings.Contains(image, reg) {
 			return true
 		}
 	}
