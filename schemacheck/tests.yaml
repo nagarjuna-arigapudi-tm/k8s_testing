@@ -1,0 +1,1138 @@
+# tests.yaml - explicit, named tests. Edit freely; no Go code, no recompile.
+#
+#   cross : two locations in the rendered chart must agree (no expected value)
+#   value : one location compared against an expected value
+#
+# The expectation for a value test is either inline (`values: [...]` on the
+# second element) or looked up in config.yaml's `defaults:` block
+# (`defaults: true`).
+#
+# THIS FILE IS A GO TEMPLATE, expanded against config.yaml's `context:` block
+# before it is parsed.
+# That is what keeps the checks workload-generic: they say {{ .Kind }}
+# and {{ podSpec }}, so each kind in context.kinds runs the whole
+# suite against a StatefulSet or DaemonSet with no edits here. See config.yaml
+# for the full list of available expressions.
+#
+# Per-test knobs: `platform:` (openshift|kubernetes - skipped on the other),
+# `overrides:` (extra --set, which gives that test its OWN cached render),
+# `valuesPath:` (extra -f for that test), `valuesFilesOnly: true` (drop the
+# suite-wide `set`), `allowMissing: true` (an unmatched path skips, not fails),
+# `enabled: false` (off). Disable by name in config.yaml too.
+#
+# Values files: `valuesPath` (or `valuesFiles`) takes one path or a list. Each
+# becomes a `helm template -f`, applied left to right, so THE LAST FILE WINS.
+# A relative path is relative to THIS file; if the path as written is not a
+# readable file, ".yaml" then ".yml" are tried. A missing file is reported under
+# WARNINGS and skipped; if NONE of the declared files exist the run stops.
+# `set:` becomes --set and beats every values file.
+#
+#   valuesPath: ['./Values', './DevValues']    # DevValues wins
+#
+# The `set:` block below is the render baseline every test shares - it is the
+# same baseline the ported helmTests suite used, so both suites judge the same
+# rendered chart.
+
+tests:
+  - name: RouteTargetsRenderedService
+    kind: cross
+    condition: Equal
+    platform: openshift
+    description: the Route's target service name must be the Service the chart renders
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.spec.to.name
+    secondElement:
+      manifestKind: Service
+      jsonPath: $.metadata.name
+  - name: RouteTargetPortIsAServicePortName
+    kind: cross
+    condition: Subset
+    platform: openshift
+    description: the Route's targetPort must name a port the Service actually exposes
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.spec.port.targetPort
+    secondElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].name
+  - name: ServiceTargetPortsResolveToContainerPorts
+    kind: cross
+    condition: Subset
+    description: every Service targetPort must name a container port on the pod
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].targetPort
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].name
+  - name: ServiceSelectorMatchesPodLabels
+    kind: cross
+    condition: Equal
+    description: the Service selector must match the pod template labels or it selects nothing
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.selector.app
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podLabels }}.app
+  - name: MetricsAndMainServiceShareSelector
+    kind: cross
+    condition: Equal
+    description: the metrics Service and the main Service must select the same pods
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.selector.app
+      filter: name={{ .ReleaseName }}-metrics
+    secondElement:
+      manifestKind: Service
+      jsonPath: $.spec.selector.app
+      filter: name={{ .ReleaseName }}-service
+  - name: MetricsServiceSelectorMatchesPods
+    kind: cross
+    condition: Equal
+    description: the metrics Service selector must match the workload's pod labels
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.selector.app
+      filter: name={{ .ReleaseName }}-metrics
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podLabels }}.app
+  - name: WorkerDeploymentSelectorMatchesPods
+    kind: cross
+    condition: Equal
+    description: the worker Deployment (one of two) must select its own pods
+    firstElement:
+      manifestKind: Deployment
+      jsonPath: $.spec.selector.matchLabels.app
+      filter: name={{ .ReleaseName }}-worker
+    secondElement:
+      manifestKind: Deployment
+      jsonPath: $.spec.template.metadata.labels.app
+      filter: name={{ .ReleaseName }}-worker
+  - name: DeploymentSelectorMatchesPodLabels
+    kind: cross
+    condition: Equal
+    description: the Deployment selector must match its own pod template labels
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.spec.selector.matchLabels.app
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podLabels }}.app
+  - name: ServiceHealthPortMatchesCollectorHealthPort
+    kind: cross
+    condition: Equal
+    description: the Service health port must be the port the collector health_check extension listens on
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[?(@.name=='health')].port
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+  - name: ServiceAppPortMatchesCollectorReceiverPort
+    kind: cross
+    condition: Equal
+    description: the Service app port must be the port the collector OTLP receiver listens on
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[?(@.name=='http')].port
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint
+      extract: portFromEndpoint
+  - name: CollectorReceiverPortIsAContainerPort
+    kind: cross
+    condition: Subset
+    description: the collector's OTLP receiver port must be declared as a container port
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint
+      extract: portFromEndpoint
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].containerPort
+  - name: CollectorHealthPortIsAContainerPort
+    kind: cross
+    condition: Subset
+    description: the collector's health_check port must be declared as a container port
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].containerPort
+  - name: LivenessProbePortMatchesCollectorHealthPort
+    kind: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check port
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].livenessProbe.httpGet.port
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+  - name: LivenessProbePathMatchesCollectorHealthPath
+    kind: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check path
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].livenessProbe.httpGet.path
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.path
+  - name: ReadinessProbePortMatchesCollectorHealthPort
+    kind: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check port
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].readinessProbe.httpGet.port
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+  - name: ReadinessProbePathMatchesCollectorHealthPath
+    kind: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check path
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].readinessProbe.httpGet.path
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.path
+  - name: LivenessProbePortIsAContainerPort
+    kind: cross
+    condition: Subset
+    description: the liveness probe port must be a declared container port
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].livenessProbe.httpGet.port
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].containerPort
+  - name: ReadinessProbePortIsAContainerPort
+    kind: cross
+    condition: Subset
+    description: the readiness probe port must be a declared container port
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].readinessProbe.httpGet.port
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].containerPort
+  - name: ConfigMapVolumeReferencesRenderedConfigMap
+    kind: cross
+    condition: Equal
+    description: the ConfigMap volume must reference the ConfigMap the chart renders
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.volumes[*].configMap.name
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.metadata.name
+  - name: VolumeMountsResolveToDeclaredVolumes
+    kind: cross
+    condition: Subset
+    description: every volumeMount must name a volume the pod declares
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].volumeMounts[*].name
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.volumes[*].name
+  - name: DeclaredVolumesAreMounted
+    kind: cross
+    condition: Subset
+    description: every declared volume must be mounted by a container
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.volumes[*].name
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].volumeMounts[*].name
+  - name: CPURequestWithinLimit
+    kind: cross
+    condition: QuantityAtMost
+    description: the CPU request must not exceed the CPU limit
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.requests.cpu
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.limits.cpu
+  - name: MemoryRequestWithinLimit
+    kind: cross
+    condition: QuantityAtMost
+    description: the memory request must not exceed the memory limit
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.requests.memory
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.limits.memory
+  - name: DeploymentUsesRenderedServiceAccount
+    kind: cross
+    condition: Equal
+    description: the pod's serviceAccountName must be the ServiceAccount the chart renders
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.serviceAccountName
+    secondElement:
+      manifestKind: ServiceAccount
+      jsonPath: $.metadata.name
+  - name: RoleBindingReferencesRenderedRole
+    kind: cross
+    condition: Equal
+    description: the RoleBinding roleRef must name the Role the chart renders
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.roleRef.name
+    secondElement:
+      manifestKind: Role
+      jsonPath: $.metadata.name
+  - name: RoleBindingSubjectIsRenderedServiceAccount
+    kind: cross
+    condition: Equal
+    description: the RoleBinding subject must be the ServiceAccount the chart renders
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.subjects[*].name
+    secondElement:
+      manifestKind: ServiceAccount
+      jsonPath: $.metadata.name
+  - name: CredentialsPathIsMounted
+    kind: cross
+    condition: EachUnder
+    description: the credentials file the container points at must live under a mounted path
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value
+    secondElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].volumeMounts[*].mountPath
+  - name: ContainerEnvMatchesConfigMapData_APP_ENV
+    kind: cross
+    condition: Equal
+    description: container env APP_ENV must carry the same value as ConfigMap data APP_ENV
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[?(@.name=='APP_ENV')].value
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data.APP_ENV
+  - name: ContainerEnvMatchesConfigMapData_LOG_LEVEL
+    kind: cross
+    condition: Equal
+    description: container env LOG_LEVEL must carry the same value as ConfigMap data LOG_LEVEL
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[?(@.name=='LOG_LEVEL')].value
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data.LOG_LEVEL
+  - name: ContainerEnvMatchesConfigMapData_APP_NAME
+    kind: cross
+    condition: Equal
+    description: container env APP_NAME must carry the same value as ConfigMap data APP_NAME
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[?(@.name=='APP_NAME')].value
+    secondElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data.APP_NAME
+  - name: WorkloadName
+    kind: value
+    condition: Equal
+    description: the workload must be named after the release and its kind
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - {{ .ResourceName }}
+  - name: WorkloadNameIsDNSSubdomain
+    kind: value
+    condition: RegEX
+    description: the workload name must be a valid DNS subdomain
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$
+  - name: WorkloadReplicas
+    kind: value
+    kinds: [Deployment, StatefulSet]   # a DaemonSet has no replicas field
+    condition: Equal
+    description: the workload must run the configured number of replicas
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.spec.replicas
+    secondElement:
+      values:
+      - '2'
+  - name: WorkloadReplicasInRange
+    kind: value
+    kinds: [Deployment, StatefulSet]   # a DaemonSet has no replicas field
+    condition: Range
+    description: the replica count must be within the acceptable band
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.spec.replicas
+    secondElement:
+      values:
+      - '1'
+      - '7'
+  - name: WorkloadLabels
+    kind: value
+    condition: Equal
+    description: the workload must carry the labels the chart is expected to emit
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.metadata.labels.app
+    secondElement:
+      values:
+      - {{ .ReleaseName }}
+  - name: WorkloadVersionLabel
+    kind: value
+    condition: Equal
+    description: the workload version label must be the chart appVersion
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.metadata.labels.version
+    secondElement:
+      values:
+      - 2.0.0
+  - name: ContainerImage
+    kind: value
+    condition: Equal
+    description: the container must run the configured image
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].image
+    secondElement:
+      values:
+      - nginx:1.24.0
+  - name: ContainerImageTagIsPinned
+    kind: value
+    condition: NoneHasSuffix
+    description: the image tag must not be a floating tag
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].image
+    secondElement:
+      values:
+      - :latest
+  - name: ContainerImagePullPolicy
+    kind: value
+    condition: Equal
+    description: the container must use the configured pull policy
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].imagePullPolicy
+    secondElement:
+      values:
+      - IfNotPresent
+  - name: ContainerPortNumbers
+    kind: value
+    condition: Equal
+    description: the container must expose exactly the configured ports
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].containerPort
+    secondElement:
+      values:
+      - '8080'
+      - '8081'
+  - name: ContainerPortNames
+    kind: value
+    condition: Equal
+    description: the container ports must carry the configured names
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].name
+    secondElement:
+      values:
+      - http
+      - health
+  - name: ContainerPortsAreUnique
+    kind: value
+    condition: Unique
+    description: no two containers may claim the same port
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].ports[*].containerPort
+  - name: LivenessInitialDelayIsSane
+    kind: value
+    condition: Range
+    description: an out-of-range liveness delay stalls or thrashes the rollout
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].livenessProbe.initialDelaySeconds
+    secondElement:
+      values:
+      - '0'
+      - '300'
+  - name: LivenessPeriodIsSane
+    kind: value
+    condition: Range
+    description: an out-of-range liveness period stalls or thrashes the rollout
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].livenessProbe.periodSeconds
+    secondElement:
+      values:
+      - '1'
+      - '300'
+  - name: ReadinessInitialDelayIsSane
+    kind: value
+    condition: Range
+    description: an out-of-range readiness delay stalls or thrashes the rollout
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].readinessProbe.initialDelaySeconds
+    secondElement:
+      values:
+      - '0'
+      - '300'
+  - name: ReadinessPeriodIsSane
+    kind: value
+    condition: Range
+    description: an out-of-range readiness period stalls or thrashes the rollout
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].readinessProbe.periodSeconds
+    secondElement:
+      values:
+      - '1'
+      - '300'
+  - name: CPURequest
+    kind: value
+    condition: Equal
+    description: the container must request the configured CPU
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.requests.cpu
+    secondElement:
+      values:
+      - 250m
+  - name: CPURequestInRange
+    kind: value
+    condition: QuantityRange
+    description: the container CPU request must be within the acceptable band
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.requests.cpu
+    secondElement:
+      values:
+      - 100m
+      - 1000m
+  - name: CPULimit
+    kind: value
+    condition: Equal
+    description: the container must be capped at the configured CPU limit
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.limits.cpu
+    secondElement:
+      values:
+      - 500m
+  - name: MemoryRequest
+    kind: value
+    condition: Equal
+    description: the container must request the configured memory
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.requests.memory
+    secondElement:
+      values:
+      - 256Mi
+  - name: MemoryLimit
+    kind: value
+    condition: Equal
+    description: the container must be capped at the configured memory limit
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].resources.limits.memory
+    secondElement:
+      values:
+      - 512Mi
+  - name: PodRunAsUser
+    kind: value
+    condition: Equal
+    description: the pod must run as the configured uid
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.securityContext.runAsUser
+    secondElement:
+      values:
+      - '1000'
+  - name: PodRunAsNonRoot
+    kind: value
+    condition: Equal
+    description: the pod must enforce non-root
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.securityContext.runAsNonRoot
+    secondElement:
+      values:
+      - 'true'
+  - name: PodFSGroup
+    kind: value
+    condition: Equal
+    description: the pod must use the configured fsGroup so mounted volumes are readable
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.securityContext.fsGroup
+    secondElement:
+      values:
+      - '2000'
+  - name: ContainerRunAsNonRoot
+    kind: value
+    condition: Equal
+    description: the container must enforce non-root
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].securityContext.runAsNonRoot
+    secondElement:
+      values:
+      - 'true'
+  - name: ContainerAllowPrivilegeEscalation
+    kind: value
+    condition: Equal
+    description: the container must not allow privilege escalation
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].securityContext.allowPrivilegeEscalation
+    secondElement:
+      values:
+      - 'false'
+  - name: EnvVarNamesAreConventional
+    kind: value
+    condition: RegEX
+    description: container env var names must be uppercase with underscores
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[*].name
+    secondElement:
+      values:
+      - ^[A-Z][A-Z0-9_]*$
+  - name: AppEnvIsSet
+    kind: value
+    condition: Exists
+    description: the APP_ENV container env var must be set (any non-empty value)
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[?(@.name=='APP_ENV')].value
+  - name: DeploymentAppLabelIsSet
+    kind: value
+    condition: Exists
+    description: the Deployment must carry an app label with some value
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.metadata.labels.app
+  - name: VolumeNamesFollowPattern
+    kind: value
+    condition: RegEX
+    description: volume names must be lowercase alphanumeric with hyphens
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.volumes[*].name
+    secondElement:
+      values:
+      - ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$
+  - name: MountPathsAreAbsolute
+    kind: value
+    condition: RegEX
+    description: volume mount paths must be absolute
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].volumeMounts[*].mountPath
+    secondElement:
+      values:
+      - ^/
+  - name: ServiceName
+    kind: value
+    condition: Equal
+    description: the Service must be named after the release
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - {{ .ReleaseName }}-service
+  - name: ServiceType
+    kind: value
+    condition: Equal
+    description: the Service must use the configured type
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.type
+    secondElement:
+      values:
+      - ClusterIP
+  - name: MetricsServicePort
+    kind: value
+    condition: Equal
+    description: the optional metrics Service must expose the configured port
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].port
+      filter: name={{ .ReleaseName }}-metrics
+    secondElement:
+      values:
+      - '9090'
+  - name: MainServiceStillSelectable
+    kind: value
+    condition: Equal
+    description: with two Services rendered, the main Service app port is still selectable by name
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[?(@.name=='http')].port
+      filter: name={{ .ReleaseName }}-service
+    secondElement:
+      values:
+      - '8080'
+  - name: ValuesFilesDriveReplicaCount
+    kind: value
+    kinds: [Deployment, StatefulSet]   # a DaemonSet has no replicas field
+    condition: Equal
+    description: with two -f values files, the replica count comes from the overlay applied last
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.spec.replicas
+    secondElement:
+      values:
+      - '6'
+  - name: ValuesFileEnablesMetricsService
+    kind: value
+    condition: Equal
+    description: a values file enabling the metrics Service makes it render
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].port
+      filter: name={{ .ReleaseName }}-metrics
+    secondElement:
+      values:
+      - '9090'
+  - name: CacheStatefulSetReplicas
+    kind: value
+    condition: Equal
+    description: the cache StatefulSet, rendered alongside the primary workload, has its own replica count
+    firstElement:
+      manifestKind: StatefulSet
+      jsonPath: $.spec.replicas
+      filter: name={{ .ReleaseName }}-cache
+    secondElement:
+      values:
+      - '2'
+  - name: AgentDaemonSetSelectorIsSet
+    kind: value
+    condition: Exists
+    description: the agent DaemonSet, rendered alongside the others, carries a pod selector
+    firstElement:
+      manifestKind: DaemonSet
+      jsonPath: $.spec.selector.matchLabels.app
+      filter: name={{ .ReleaseName }}-agent
+  - name: PrimaryWorkloadDisambiguated
+    kind: value
+    condition: Equal
+    description: with a second workload of the same kind rendered, the primary is selectable by name
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: $.spec.selector.matchLabels.app
+      filter: name={{ .ResourceName }}
+    secondElement:
+      values:
+      - {{ .ReleaseName }}
+  - name: WorkerDeploymentReplicasDisambiguated
+    kind: value
+    condition: Equal
+    description: with two Deployments rendered, the worker is selectable by name and has its own replicas
+    firstElement:
+      manifestKind: Deployment
+      jsonPath: $.spec.replicas
+      filter: name={{ .ReleaseName }}-worker
+    secondElement:
+      values:
+      - '3'
+  - name: ServicePortNumbers
+    kind: value
+    condition: Equal
+    description: the Service must expose exactly the configured ports
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].port
+    secondElement:
+      values:
+      - '8080'
+      - '8081'
+  - name: ServicePortNames
+    kind: value
+    condition: Equal
+    description: the Service ports must carry the configured names
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].name
+    secondElement:
+      values:
+      - http
+      - health
+  - name: ConfigMapName
+    kind: value
+    condition: Equal
+    description: the ConfigMap must be named after the release
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - {{ .ReleaseName }}-config
+  - name: CollectorReceiverPort
+    kind: value
+    condition: Equal
+    description: the collector OTLP receiver must listen on the configured port
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint
+      extract: portFromEndpoint
+    secondElement:
+      values:
+      - '8080'
+  - name: CollectorHealthPort
+    kind: value
+    condition: Equal
+    description: the collector health_check extension must listen on the configured port
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+    secondElement:
+      values:
+      - '8081'
+  - name: CollectorHealthPath
+    kind: value
+    condition: Equal
+    description: the collector health_check extension must serve the configured path
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.extensions.health_check.path
+    secondElement:
+      values:
+      - /
+  - name: CollectorLogLevelNotTooVerbose
+    kind: value
+    condition: NoneOf
+    description: a debug/trace collector log level floods the log pipeline in production
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.service.telemetry.logs.level
+    secondElement:
+      values:
+      - debug
+      - trace
+  - name: PipelinesStartWithRequiredProcessor
+    kind: value
+    condition: Equal
+    description: every pipeline must run the memory limiter first or the collector can OOM
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.service.pipelines.*.processors[0]
+    secondElement:
+      values:
+      - memory_limiter
+  - name: ServiceAccountName
+    kind: value
+    condition: Equal
+    description: the ServiceAccount must use the configured name
+    firstElement:
+      manifestKind: ServiceAccount
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - my-app-sa
+  - name: ServiceAccountNameIsDNSSubdomain
+    kind: value
+    condition: RegEX
+    description: the ServiceAccount name must be a valid DNS subdomain
+    firstElement:
+      manifestKind: ServiceAccount
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$
+  - name: RoleName
+    kind: value
+    condition: Equal
+    description: the Role must be named after the release
+    firstElement:
+      manifestKind: Role
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - {{ .ReleaseName }}-role
+  - name: RoleBindingName
+    kind: value
+    condition: Equal
+    description: the RoleBinding must be named after the release
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - {{ .ReleaseName }}-rolebinding
+  - name: RoleVerbsAreValid
+    kind: value
+    condition: Subset
+    description: every RBAC verb must be a real Kubernetes verb
+    firstElement:
+      manifestKind: Role
+      jsonPath: $.rules[*].verbs[*]
+    secondElement:
+      values:
+      - '*'
+      - create
+      - delete
+      - get
+      - list
+      - watch
+      - update
+      - patch
+  - name: RoleBindingRoleRefKind
+    kind: value
+    condition: Equal
+    description: the RoleBinding must bind a Role, not a ClusterRole
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.roleRef.kind
+    secondElement:
+      values:
+      - Role
+  - name: RoleBindingRoleRefAPIGroup
+    kind: value
+    condition: Equal
+    description: the RoleBinding roleRef must use the RBAC API group
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.roleRef.apiGroup
+    secondElement:
+      values:
+      - rbac.authorization.k8s.io
+  - name: RoleBindingSubjectKind
+    kind: value
+    condition: Equal
+    description: the RoleBinding subject must be a ServiceAccount
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.subjects[*].kind
+    secondElement:
+      values:
+      - ServiceAccount
+  - name: RouteName
+    kind: value
+    condition: Equal
+    platform: openshift
+    description: the Route must be named after the release
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - {{ .ReleaseName }}-route
+  - name: RouteNameIsDNSSubdomain
+    kind: value
+    condition: RegEX
+    platform: openshift
+    description: the Route name must be a valid DNS subdomain
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.metadata.name
+    secondElement:
+      values:
+      - ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$
+  - name: RouteAPIVersion
+    kind: value
+    condition: Equal
+    platform: openshift
+    description: the Route must use the OpenShift Route API version
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.apiVersion
+    secondElement:
+      values:
+      - route.openshift.io/v1
+  - name: RouteHost
+    kind: value
+    condition: Equal
+    platform: openshift
+    description: the Route must publish the configured host
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.spec.host
+    secondElement:
+      values:
+      - my-app.example.com
+  - name: RouteNamespace
+    kind: value
+    condition: Equal
+    platform: openshift
+    description: the Route must be rendered into the configured namespace
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.metadata.namespace
+    secondElement:
+      values:
+      - default
+  - name: RoleBindingSubjectNamespace
+    kind: value
+    condition: Equal
+    description: the RoleBinding subject must name the ServiceAccount's namespace
+    firstElement:
+      manifestKind: RoleBinding
+      jsonPath: $.subjects[*].namespace
+    secondElement:
+      values:
+      - default
+  - name: RouteTargetKind
+    kind: value
+    condition: Equal
+    platform: openshift
+    description: the Route must target a Service
+    firstElement:
+      manifestKind: Route
+      jsonPath: $.spec.to.kind
+    secondElement:
+      values:
+      - Service
+  - name: ContainerImageRegistry_dev
+    kind: value
+    condition: Equal
+    description: in dev the image must be pulled from dev-registry.example.com/otel
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].image
+    secondElement:
+      values:
+      - dev-registry.example.com/otel/nginx:1.24.0
+  - name: ContainerImageRegistry_prod
+    kind: value
+    condition: Equal
+    description: in prod the image must be pulled from gcr.io/prod-project/otel
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].image
+    secondElement:
+      values:
+      - gcr.io/prod-project/otel/nginx:1.24.0
+  - name: ServiceAppPortNameIsConfigurable
+    kind: value
+    condition: Equal
+    description: overriding the app port name must change the rendered Service port name
+    firstElement:
+      manifestKind: Service
+      jsonPath: $.spec.ports[*].name
+    secondElement:
+      values:
+      - grpc
+      - health
+  - name: CredentialsEnvValue
+    kind: value
+    condition: Equal
+    description: the credentials env var must carry the configured path
+    firstElement:
+      manifestKind: {{ .Kind }}
+      jsonPath: {{ podSpec }}.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value
+    secondElement:
+      values:
+      - /var/secrets/google/key.json
+  - name: ConfigMapData_APP_ENV
+    kind: value
+    condition: Equal
+    description: ConfigMap data APP_ENV must carry the configured value
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data.APP_ENV
+    secondElement:
+      values:
+      - production
+  - name: ConfigMapData_LOG_LEVEL
+    kind: value
+    condition: Equal
+    description: ConfigMap data LOG_LEVEL must carry the configured value
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data.LOG_LEVEL
+    secondElement:
+      values:
+      - info
+  - name: ConfigMapData_APP_NAME
+    kind: value
+    condition: Equal
+    description: ConfigMap data APP_NAME must carry the configured value
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data.APP_NAME
+    secondElement:
+      values:
+      - my-app
+  - name: CollectorPipelineProcessors_traces
+    kind: value
+    condition: Equal
+    description: the traces pipeline must run the configured processors
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.service.pipelines.traces.processors[*]
+    secondElement:
+      values:
+      - memory_limiter
+      - batch
+  - name: CollectorPipelineProcessors_metrics
+    kind: value
+    condition: Equal
+    description: the metrics pipeline must run the configured processors
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.service.pipelines.metrics.processors[*]
+    secondElement:
+      values:
+      - memory_limiter
+      - batch
+  - name: CollectorPipelineProcessors_logs
+    kind: value
+    condition: Equal
+    description: the logs pipeline must run the configured processors
+    firstElement:
+      manifestKind: ConfigMap
+      jsonPath: $.data['config.yaml'] > $.service.pipelines.logs.processors[*]
+    secondElement:
+      values:
+      - memory_limiter
+      - batch
+  - name: RoleRuleResources_0
+    kind: value
+    condition: Equal
+    description: RBAC rule 0 must grant the configured resources
+    firstElement:
+      manifestKind: Role
+      jsonPath: $.rules[0].resources[*]
+    secondElement:
+      values:
+      - configmaps
+  - name: RoleRuleVerbs_0
+    kind: value
+    condition: Equal
+    description: RBAC rule 0 must grant the configured verbs
+    firstElement:
+      manifestKind: Role
+      jsonPath: $.rules[0].verbs[*]
+    secondElement:
+      values:
+      - get
+      - list

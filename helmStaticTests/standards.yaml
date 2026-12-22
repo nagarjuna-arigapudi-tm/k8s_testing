@@ -1,0 +1,155 @@
+# standards.yaml - conventions. Every leaf becomes a DYNAMIC test that checks
+# EVERY manifest of that kind complies. Written in the SHAPE of the manifest.
+#
+# Leaf grammar:
+#   scalar            equals            (imagePullPolicy: IfNotPresent)
+#   {{ ... }}         template, equals  ({{ .Release.Name }})
+#   (empty)           key must exist    (app:)
+#   [a, b] / "a,b"    one-of            (name: http,https)
+#   [LO-HI]           numeric range     (replicas: [3-5])
+#   {lt: X}           quantity less-than (also gt / lte / gte)
+#   {regex: "..."}    regular expression
+#
+# Lists: an element with a plain-scalar `name` is KEYED - it must exist and its
+# other fields are checked at that element (env vars, a specific container). An
+# element whose `name` is itself a set (name: [http,https]) is checked across
+# ALL elements.
+#
+# These conventions are scoped to the primary app Deployment; the auxiliary
+# worker Deployment is excluded in config.yaml (standardsExclude).
+
+Deployment:
+  # LABELS are maps in the manifest, so the key/value notation is the natural
+  # shape - exactly as for annotations and env. A value means "exists AND
+  # equals"; an empty value means "exists AND is non-empty".
+  metadata:
+    labels:
+      app: "{{ .Release.Name }}"   # must exist AND equal the release name
+      version:                     # must exist AND be non-empty (any version)
+  spec:
+    template:
+      metadata:
+        labels:
+          app:                     # the pod label must exist and be non-empty
+        # Keys containing "." or "/" (app.kubernetes.io/name, prometheus.io/port)
+        # are bracket-quoted in the generated path automatically.
+        annotations:
+          prometheus.io/scrape: "true"   # must exist AND equal "true"
+          prometheus.io/port:            # must exist AND be non-empty
+      spec:
+        containers:
+        - name: "{{ .Release.Name }}"   # the primary container (keyed: must exist)
+          imagePullPolicy: IfNotPresent
+          image: {regex: "^nginx:.*"}   # image repo must be nginx
+          # Key/value fields (env, and anything listed under keyValueLists in
+          # config.yaml) may be written as a MAP instead of the manifest's
+          # list-of-objects shape. Each key asserts TWO things: the env var
+          # exists, and its value satisfies the leaf.
+          env:
+            APP_ENV: production   # must exist AND equal "production"
+            LOG_LEVEL:            # must exist AND be non-empty (any value)
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+
+# ---------------------------------------------------------------------------
+# relations: CROSS-OVER checks - relations between SETS gathered across the
+# whole render, rather than assertions about one manifest at a time.
+#
+#   every Route targets a Service that exists
+#   every Service targetPort names a container port that exists
+#
+# `relations` is a RESERVED top-level key. It is lowercase on purpose: every
+# other top-level key here is a Kubernetes kind, and kinds are PascalCase, so it
+# cannot be mistaken for one.
+#
+# Each entry:
+#   name        the check name; it runs as standard/<name> from this file, and
+#               guardrail/<name> from guardrails.yaml
+#   condition   how the two sets must relate (Subset, Equal, NoneOf, ...)
+#   from / to   each gathers a SET:
+#                 kinds:   manifest kinds - UNIONED. "@name" is a group from
+#                          config.yaml kindGroups
+#                 path:    a JSONPath, or `paths:` for several, also unioned
+#                 filter:  optional - all (default) | name=X | <jsonPath>=X
+#                 extract: optional - portFromEndpoint | imageTag | dirname
+#
+# `Subset` reads as: every value on the `from` side must appear on the `to` side.
+#
+# "@workloads" is declared once in config.yaml as
+# [Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, Rollout]. ReplicaSet is
+# in there because a CANARY is often a bare ReplicaSet, or a second Deployment,
+# beside the stable workload. Leaving a kind out breaks BOTH ways:
+#   missing on `to`   -> FALSE FAILURE (the port exists, on a kind nothing checked)
+#   missing on `from` -> SILENT MISS  (the canary's probes are never examined)
+#
+# SKIP vs FAIL:
+#   no manifests of any `from` kind, or `from` matched no values  -> SKIP
+#     ("every Route targets a Service" is not violated by having no Routes)
+#   `from` has values but `to` has none                           -> FAIL
+#     (that is the case a vacuous Subset would call a pass)
+
+relations:
+  - name: EveryRouteTargetsAService
+    describe: every Route must forward to a Service the chart actually renders - you cannot have a Route with no Service behind it
+    condition: Subset
+    from:
+      kinds: [Route]
+      path: $.spec.to.name
+    to:
+      kinds: [Service]
+      path: $.metadata.name
+
+  - name: EveryRouteTargetPortIsAServicePortName
+    describe: every Route targetPort must name a port its Service actually exposes
+    condition: Subset
+    from:
+      kinds: [Route]
+      path: $.spec.port.targetPort
+    to:
+      kinds: [Service]
+      path: $.spec.ports[*].name
+
+  - name: ServicePortsResolveToContainerPorts
+    describe: every Service targetPort must name a port exposed by a container, whichever workload kind carries it
+    condition: Subset
+    from:
+      kinds: [Service]
+      path: $.spec.ports[*].targetPort
+    to:
+      kinds: ["@workloads"]
+      path: $.spec.template.spec.containers[*].ports[*].name
+
+  - name: HealthEndpointHasAServiceEntry
+    describe: the port the collector health_check extension listens on must be a port some Service exposes
+    condition: Subset
+    from:
+      kinds: [ConfigMap]
+      path: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+    to:
+      kinds: [Service]
+      path: $.spec.ports[*].port
+
+  - name: HealthEndpointPortIsAContainerPort
+    describe: the collector health port must be a container port on some workload
+    condition: Subset
+    from:
+      kinds: [ConfigMap]
+      path: $.data['config.yaml'] > $.extensions.health_check.endpoint
+      extract: portFromEndpoint
+    to:
+      kinds: ["@workloads"]
+      path: $.spec.template.spec.containers[*].ports[*].containerPort
+
+  - name: ProbePortsAreContainerPorts
+    describe: liveness and readiness probes must target a port the container actually exposes
+    condition: Subset
+    from:
+      kinds: ["@workloads"]
+      paths:
+        - $.spec.template.spec.containers[*].livenessProbe.httpGet.port
+        - $.spec.template.spec.containers[*].readinessProbe.httpGet.port
+    to:
+      kinds: ["@workloads"]
+      path: $.spec.template.spec.containers[*].ports[*].containerPort

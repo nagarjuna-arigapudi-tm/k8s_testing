@@ -1,0 +1,6 @@
+apiVersion: v2
+name: my-app
+description: A comprehensive Helm chart for testing no-deploy validation
+type: application
+version: 0.2.0
+appVersion: "2.0.0"

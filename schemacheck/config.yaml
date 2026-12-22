@@ -1,0 +1,475 @@
+# config.yaml - run-time control (also accepted as JSON via HELM_TEST_CONFIG).
+#
+# disabled:            turn off individual checks by name (explicit test names,
+#                      or dynamic names like "guardrail/Deployment/spec.replicas")
+# standardsExclude /   skip parts of a constraint file. Each entry is a PATH that
+# guardrailsExclude:   identifies what to skip plus the VALUE to match. Two kinds:
+#
+#   RESOURCE-level  (path has no [*])  skips the whole manifest
+#       - path: $.metadata.name
+#         value: my-app-worker
+#
+#   ELEMENT-level   (path has [*])     prunes just the matching list elements
+#                                      (a sidecar container, one port) and still
+#                                      checks the rest of the resource
+#       - path: $.spec.template.spec.containers[*].name
+#         value: istio-proxy
+#
+#   Matching: exact by default, or `match: regex` (e.g. value "^init-" to skip
+#   every init sidecar). Shorthand "path=value" (exact) / "path=~regex".
+
+# ---------------------------------------------------------------------------
+# HOW A RUN RENDERS, in one paragraph, because two things here look alike and
+# are opposites:
+#
+#   valuesFiles:    what helm renders WITH. Each becomes a `helm template -f`,
+#                   applied left to right, so the LAST file wins where the same
+#                   key appears twice.
+#
+#                   EACH ENTRY NAMES EXACTLY ONE PLACE - there is no search path:
+#                     <relative>     THIS directory (the kit), and nowhere else
+#                     <absolute>     exactly that
+#                     chart:<path>   under the chart root, stated explicitly
+#
+#                   A fallback would mean the file actually used depends on which
+#                   directories happen to hold a matching name, so one config
+#                   could render different values in two environments and report
+#                   confidently in both. If a relative name is missing here but
+#                   present in the chart, the error says so and names the fix.
+#
+#                   DECLARE NONE and the chart's own values.yaml is used - or
+#                   values.yml if that is how the chart spells it, which helm
+#                   would NOT load on its own. The audit names the file either
+#                   way, rather than saying "chart defaults".
+#
+# `set:` (in tests.yaml) also feeds helm - it becomes --set, which beats every
+# -f. That is helm's own rule, and the reason `valuesFilesOnly` exists.
+#
+# NEITHER of these is what a check compares against. An expectation is written
+# inline on the check, in tests.yaml:
+#
+#   secondElement: { values: ["ClusterIP"] }
+#
+# Keeping those apart matters: `valuesFiles` and `set:` CHANGE the manifest,
+# `values:` only READS it. A shared expectation block lived here as
+# `controlValues:` until 2026-07-31 and was removed - it had no users, and
+# sitting next to the render inputs it invited exactly that confusion.
+#
+# platform: which platform this run targets - openshift (default) or kubernetes.
+# A test that declares `platform:` runs only on that platform and is SKIPPED on
+# the other; a test with no platform runs on both. HELM_TEST_PLATFORM overrides
+# this so a CI matrix can run both without editing the file. An unrecognised
+# value is rejected at startup rather than silently skipping every scoped test.
+# ===========================================================================
+# WHICH CHART THIS RUN VALIDATES.  <-- change this to point at your chart
+# ===========================================================================
+#
+# The chart is a RUN-TIME fact, not a property of the checks: one kit validates
+# several charts. It is declared HERE and nowhere else - tests.yaml no longer
+# carries a chartPath. A relative path resolves against this directory.
+#
+#   chartPath: ../my-app-chart          # this repo's sample
+#   chartPath: ../../charts/payments    # your chart
+#   chartPath: /abs/path/to/chart       # absolute is fine
+#
+# Override for one run without editing anything:
+#
+#   HELM_TEST_CHART=../other-chart go test -count=1
+#   ./RUN_TESTS.sh --chart ../other-chart
+#
+# WITH MORE THAN ONE CHART, RUN THE SUITE ONCE PER CHART. There is a single
+# render per run, shared by tests.yaml, standards.yaml and guardrails.yaml -
+# there is no per-policy chart.
+#
+# Every run prints the chart it actually rendered. Check that line first when a
+# result looks wrong: this kit ships a sample chart, so a misconfigured run can
+# otherwise report a confident, entirely irrelevant result.
+chartPath: ../my-app-chart
+
+platform: openshift
+
+# logLevel: how much the suite says about what it DID. Ordinary diagnostics -
+# nothing to do with the audit trail below.
+#
+#   silent  nothing but Go's own test results
+#   error   render failures
+#   warn    + values files that were missing and skipped        (default)
+#   info    + one line per helm render, with the manifest count
+#   debug   + the full helm command line for every render
+#
+# HELM_TEST_LOG_LEVEL overrides this. An unrecognised name is rejected at
+# startup rather than silently turning logging off.
+#
+# NOTE: `go test ./...` BUFFERS a passing package's output - run plain
+# `go test` (no package argument) or add -v to see these lines when nothing
+# fails. Warnings are exempt: they are reprinted in the run summary.
+logLevel: warn
+
+# logFile: send the logging above to a file instead of stderr. Relative to the
+# working directory. HELM_TEST_LOG_FILE overrides it.
+# logFile: helm-tests.log
+
+# ---------------------------------------------------------------------------
+# audit: record what EVERY check actually compared.
+#
+# A toggle, not a log level - you should never have to make the logs noisy to
+# get an audit trail, or give up the trail to quieten them. HELM_TEST_AUDIT
+# (1/true/yes/on | 0/false/no/off) overrides this.
+#
+# One entry per check, with all five things needed to reconstruct the run:
+#
+#   check=ContainerImageTagIsPinned kind=value condition=NoneHasSuffix result=PASS
+#       first  Deployment:$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+#       second expected (inline) -> [:latest]
+#
+# and a failing entry adds a `reason`. A green run says every check passed; this
+# says WHAT WAS COMPARED, which is what an auditor actually asks for.
+#
+# The header records the render every check shares: chart, release, platform,
+# workload, and the VALUES FILES IN THE ORDER THEY WERE APPLIED (last wins),
+# including any that were declared but missing and therefore skipped. A check
+# that renders differently - its own valuesPath, valuesFilesOnly or overrides -
+# carries its own `render` block.
+#
+# Each entry is built while its check runs and handed over in one piece when the
+# check finishes, so an entry is never split by another check running in
+# parallel. Entries are then sorted by name and written once at the end, so the
+# file is identical between runs of the same chart and two runs can be diffed.
+audit: true
+
+# auditFile: where the trail goes. Default audit.log in this directory.
+# HELM_TEST_AUDIT_FILE overrides it.
+# auditFile: audit.log
+
+# only: a WHITELIST. When non-empty, NOTHING runs unless it matches - the way to
+# run a handful of checks without listing the hundred you do not want. A trailing
+# "*" is a prefix wildcard. `disabled` is checked first and wins, so deny beats
+# allow.
+#
+# DEMO MODE - currently ON.
+#
+# All 106 checks remain in tests.yaml; nothing has been deleted. This list just
+# selects which ones RUN. Everything else reports as SKIPPED, so the summary
+# still accounts for all 132 checks - you can see exactly what is being held
+# back.
+#
+#   ServiceType                                   a VALUE check:
+#     one location in the chart vs an expected value declared beside it
+#   ServiceHealthPortMatchesCollectorHealthPort   a CROSS-OVER check:
+#     two locations that must agree - the Service's health port and the port the
+#     collector's health_check extension listens on, read out of the YAML
+#     embedded in the ConfigMap
+#   ContainerImageTagIsPinned                     a PER-KIND check:
+#     written once, expanded across context.kinds, so it reports three times -
+#     /DaemonSet, /Deployment, /StatefulSet. Naming it here without a suffix
+#     selects all three. This is what a chart deploying several kinds needs: one
+#     rule, one verdict per object.
+#
+# TO GO BACK TO THE FULL SUITE: set this to `only: []`.
+#
+# TO WIDEN THE DEMO: add "standard/*" and "guardrail/*" for the policy checks,
+# or "*" for everything.
+#
+# NOTE ON MUTATION TESTING. A narrow `only:` switches off the checks the
+# mutation tests depend on, so they cannot judge whether a mutation was caught.
+# They SKIP and say which check is off - they do NOT report NOT CAUGHT, which
+# would claim a chart fact is unprotected when it is merely unchecked.
+#
+# To run mutation testing, set `only: []`. To skip it entirely: `go test -short`.
+only:
+  - ServiceType
+  - ServiceHealthPortMatchesCollectorHealthPort
+  - ContainerImageTagIsPinned
+
+# disabled: turn individual checks off by name. Same "*" prefix wildcard.
+#
+# THIS IS WHERE A CHECK THAT DOES NOT APPLY TO YOUR CHART GOES.
+#
+# The suite is a kit: it ships more checks than any one chart needs. A chart with
+# no Route, no collector ConfigMap, no metrics Service will have checks that
+# cannot pass, and that is expected - disable them.
+#
+#   disabled:
+#     - "Route*"                    # this chart is not on OpenShift
+#     - Collector*                  # no embedded collector config
+#     - MetricsServicePort
+#
+# DISABLE IT, DO NOT REWRITE IT. A check narrowed until it passes on one chart
+# stops being a reusable statement of policy, and a check contorted far enough
+# becomes one that cannot fail - the defect this whole suite exists to prevent.
+# A red on a chart the check does not suit is information, not a bug to paper
+# over.
+disabled: []
+
+# kindGroups: named sets of manifest kinds that a `relations:` block references as
+# "@name" (in standards.yaml or guardrails.yaml), so the list of pod-carrying
+# kinds is declared ONCE - which is how one of them ends up missing a kind.
+#
+# `workloads` covers every kind whose pod spec is at $.spec.template.spec,
+# including ReplicaSet: a canary or blue/green rollout is often a bare
+# ReplicaSet, or a second Deployment, beside the stable workload.
+#
+# CronJob is in the group, and the relations that reach into pod internals carry
+# BOTH path spellings for it - see standards.yaml. That pairing is mandatory:
+# Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and Rollout all put the pod
+# spec at $.spec.template.spec, but a CronJob nests it under
+# $.spec.jobTemplate.spec.template.spec. A path that matches nothing on a kind
+# contributes nothing AND IS NOT AN ERROR, so adding the kind without the second
+# path would silently gather nothing from every CronJob.
+#
+# If you add a kind with yet another pod-spec location, add its path spelling to
+# those relations in the same commit.
+kindGroups:
+  workloads: [Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob, Rollout]
+
+# keyValueLists: manifest fields that are LISTS of {name, value} objects but may
+# be written as a MAP in standards.yaml / guardrails.yaml. Default: [env].
+# Annotations and labels need nothing here - they are already maps.
+# keyValueLists:
+#   - env
+
+# FIXTURE WIRING - the exclusions below name my-app-chart's own resources.
+standardsExclude:
+  Deployment:
+    # The auxiliary worker Deployment is not the primary app; keyed container
+    # conventions ({{ .Release.Name }}) do not apply to it.
+    - path: $.metadata.name
+      value: my-app-worker
+
+guardrailsExclude:
+  Deployment:
+    - path: $.metadata.name
+      value: my-app-worker
+    # Example element-level exclusion: ignore a specific sidecar container's
+    # values instead of the whole Deployment (uncomment to use).
+    # - path: $.spec.template.spec.containers[*].name
+    #   value: istio-proxy
+
+# ---------------------------------------------------------------------------
+# context: the template context for tests.yaml.
+#
+# tests.yaml is expanded as a Go text/template against this block BEFORE it is
+# parsed as YAML. That is what makes the checks workload-generic: a check says
+# {{ .Kind }} and {{ podSpec }} rather than "Deployment" and
+# "$.spec.template.spec", so the whole suite re-targets by editing `kind` here.
+#
+# Available in tests.yaml:
+#   {{ .ReleaseName }}            my-app
+#   {{ .Kind }}                   StatefulSet   (THIS expansion's kind)
+#   {{ .ResourceName }}           my-app-statefulset  (release + "-" + lower kind)
+#   {{ podSpec }}                 $.spec.template.spec
+#   {{ podLabels }}               $.spec.template.metadata.labels
+#   {{ podContainers }}           $.spec.template.spec.containers[*]
+#   {{ replicas }}                $.spec.replicas
+#   {{ containerField "image" }}  ...containers[*].image
+#   {{ envValue "APP_ENV" }}      ...containers[*].env[?(@.name=='APP_ENV')].value
+#   {{ servicePortField "http" "port" }}
+#   {{ collectorPath "$.x.y" }}   $.data['config.yaml'] > $.x.y
+#
+# A typo like {{ .RelaseName }} fails the run at load time (missingkey=error)
+# rather than quietly rendering an empty string into a path.
+#
+# HELM_TEST_KIND collapses the run to one declared kind:
+#   HELM_TEST_KIND=StatefulSet go test
+context:
+  releaseName: my-app
+
+  # THE MANIFEST KINDS UNDER TEST, each with its own paths.
+  #
+  # Charts deploy more than one kind, so this is a map keyed by the kind - the
+  # same shape standards.yaml and guardrails.yaml already use, and for the same
+  # reason: the paths differ per kind, so they travel with it.
+  #
+  # EXPANSION. A check that references {{ .Kind }} or {{ podSpec }} is expanded
+  # ONCE PER ENTRY and named for its kind - ContainerImage/StatefulSet. That is
+  # what makes a result attributable: three objects get three verdicts, not one
+  # verdict covering all of them. A check that does NOT reference the kind (a
+  # Service or Route check) expands identically for every entry and is kept
+  # ONCE, so the count does not inflate with copies of the same assertion.
+  #
+  # Naming a check in only: or disabled: selects all of its per-kind copies.
+  # A check that cannot hold for a kind excludes it with `kinds:` in tests.yaml -
+  # see the replica checks there.
+  #
+  # renderOverrides is what must be --set for that kind to appear. Most charts
+  # deploy everything in one render and need none; this chart picks its primary
+  # object with `workload.kind` (a value OF THE CHART, not of this suite) and
+  # gates the other two behind extraWorkloads.enabled, so each kind declares what
+  # makes it render. Kinds that share a render share one `helm template` call.
+  #
+  # Entries are processed in sorted key order, so two runs of the same chart
+  # produce byte-identical audit trails.
+  #
+  # HELM_TEST_KIND=StatefulSet collapses the run to that one kind.
+  kinds:
+    Deployment:
+      podSpecPath: $.spec.template.spec
+      podLabelsPath: $.spec.template.metadata.labels
+      replicasPath: $.spec.replicas
+      renderOverrides:
+        workload.kind: Deployment
+
+    StatefulSet:
+      podSpecPath: $.spec.template.spec
+      podLabelsPath: $.spec.template.metadata.labels
+      replicasPath: $.spec.replicas
+      renderOverrides:
+        workload.kind: StatefulSet
+
+    # No replicasPath: a DaemonSet runs one pod per node and has no replicas
+    # field. Leaving it out is what makes the replica checks' `kinds:` a
+    # statement about Kubernetes rather than a way to hide a failure.
+    DaemonSet:
+      podSpecPath: $.spec.template.spec
+      podLabelsPath: $.spec.template.metadata.labels
+      renderOverrides:
+        workload.kind: DaemonSet
+
+  # The ConfigMap data key holding the embedded collector config, used by
+  # {{ collectorPath }} for `outer > inner` descent.
+  configMapConfigKey: config.yaml
+
+# ---------------------------------------------------------------------------
+# mutationTests: break the chart on purpose and confirm the right checks go red.
+#
+# OFF by default. It renders the chart once per mutation, so it is slower than
+# the suite it validates, and it tests THE CHECKS rather than the chart - a build
+# gating on chart correctness does not need it. Turn it on in a nightly or
+# pre-release job.
+#
+#   mutationTests: true
+#   HELM_TEST_MUTATIONS=1 go test -count=1     # one run, no edit
+#
+# A run with it off says "disabled (config)" in the summary rather than passing
+# quietly, so a green result is never mistaken for "the checks were validated".
+#
+# It also needs `only: []` below - a narrow whitelist switches off the checks the
+# mutations depend on, and they then skip because no verdict is possible.
+#
+# Why it exists at all: see docs/MUTATION_TESTING.md.
+mutationTests: false
+
+# ---------------------------------------------------------------------------
+# alwaysSet: `set` keys that survive valuesFilesOnly. A key that SELECTS WHAT
+# RENDERS is harness wiring, not a value under test - dropping it renders a
+# different object and every check then looks for something that is not there.
+alwaysSet:
+  - workload.kind
+
+# FIXTURE WIRING - REPLACE FOR YOUR CHART. These 45 keys are my-app-chart's
+# values, pinned so the sample renders identically every time. None of them
+# transfer.
+#
+# set: the --set block for the base render. Pinned so a run is deterministic
+# rather than at the mercy of the chart's own defaults - and so `helm template`
+# is given the same inputs every time. --set beats every -f, which is why
+# valuesFilesOnly exists.
+set:
+  collector.debugVerbosity: "normal"
+  collector.health.path: "/"
+  collector.health.port: "8081"
+  collector.logLevel: "info"
+  collector.receiverHttpPort: "8080"
+  configMap.APP_ENV: "production"
+  configMap.APP_NAME: "{{ .ReleaseName }}"
+  configMap.LOG_LEVEL: "info"
+  env.GOOGLE_APPLICATION_CREDENTIALS: "/var/secrets/google/key.json"
+  extraWorkloads.enabled: "false"
+  image.pullPolicy: "IfNotPresent"
+  image.registry: ""
+  image.repository: "nginx"
+  image.tag: "1.24.0"
+  livenessProbe.httpGet.path: "/"
+  livenessProbe.httpGet.port: "8081"
+  livenessProbe.initialDelaySeconds: "30"
+  livenessProbe.periodSeconds: "10"
+  metricsService.enabled: "false"
+  metricsService.port: "9090"
+  openshift.enabled: "true"
+  openshift.route.enabled: "true"
+  openshift.route.host: "my-app.example.com"
+  rbac.create: "true"
+  readinessProbe.httpGet.path: "/"
+  readinessProbe.httpGet.port: "8081"
+  readinessProbe.initialDelaySeconds: "5"
+  readinessProbe.periodSeconds: "5"
+  replicaCount: "2"
+  resources.limits.cpu: "500m"
+  resources.limits.memory: "512Mi"
+  resources.requests.cpu: "250m"
+  resources.requests.memory: "256Mi"
+  securityContext.allowPrivilegeEscalation: "false"
+  securityContext.fsGroup: "2000"
+  securityContext.readOnlyRootFilesystem: "false"
+  securityContext.runAsNonRoot: "true"
+  securityContext.runAsUser: "1000"
+  service.appPort: "8080"
+  service.appPortName: "http"
+  service.healthPort: "8081"
+  service.healthPortName: "health"
+  serviceAccount.create: "true"
+  serviceAccount.name: "{{ .ReleaseName }}-sa"
+  workload.kind: "Deployment"
+
+# ---------------------------------------------------------------------------
+# FIXTURE WIRING - REPLACE THIS WHOLE SECTION FOR YOUR CHART.
+# Every entry below exists to make a check find its object in my-app-chart, which
+# is a TEST FIXTURE, not a target. `extraWorkloads.enabled` and
+# `metricsService.enabled` are values of THIS sample chart and mean nothing
+# elsewhere. On your chart, delete what does not apply and disable the checks
+# that go with it - do not reshape a check to make it pass here.
+#
+# testRenders: give ONE check its own render, keyed by the check name in
+# tests.yaml. A check that needs a manifest the base render does not produce
+# says so HERE, so tests.yaml stays assertions only.
+#
+# Per-kind copies (Name/StatefulSet) inherit the entry, so one key covers all
+# of them. A key naming a check that does not exist is an ERROR, not a no-op:
+# it is almost always a rename, and ignoring it would leave the check
+# rendering against the wrong inputs while looking configured.
+testRenders:
+  AgentDaemonSetSelectorIsSet:
+    overrides:
+      extraWorkloads.enabled: 'true'
+  CacheStatefulSetReplicas:
+    overrides:
+      extraWorkloads.enabled: 'true'
+  ContainerImageRegistry_dev:
+    overrides:
+      image.registry: "dev-registry.example.com/otel"
+  ContainerImageRegistry_prod:
+    overrides:
+      image.registry: "gcr.io/prod-project/otel"
+  MainServiceStillSelectable:
+    overrides:
+      metricsService.enabled: 'true'
+  MetricsAndMainServiceShareSelector:
+    overrides:
+      metricsService.enabled: 'true'
+  MetricsServicePort:
+    overrides:
+      metricsService.enabled: 'true'
+  MetricsServiceSelectorMatchesPods:
+    overrides:
+      metricsService.enabled: 'true'
+  PrimaryWorkloadDisambiguated:
+    overrides:
+      extraWorkloads.enabled: 'true'
+  ServiceAppPortNameIsConfigurable:
+    overrides:
+      service.appPortName: "grpc"
+  ValuesFileEnablesMetricsService:
+    valuesPath:
+      - chart:ci/values-ha.yaml
+    valuesFilesOnly: true
+  ValuesFilesDriveReplicaCount:
+    valuesPath:
+      - chart:ci/values-ha.yaml
+      - chart:ci/values-region.yaml
+    valuesFilesOnly: true
+  WorkerDeploymentReplicasDisambiguated:
+    overrides:
+      extraWorkloads.enabled: 'true'
+  WorkerDeploymentSelectorMatchesPods:
+    overrides:
+      extraWorkloads.enabled: 'true'

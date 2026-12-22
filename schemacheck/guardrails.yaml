@@ -1,0 +1,47 @@
+# guardrails.yaml - hard limits. Same mechanism as standards.yaml (every leaf
+# becomes a dynamic test over all manifests of the kind), but reserved for
+# safety/security requirements that must not be violated.
+#
+# The rules below intentionally encode STRICT limits so the generated tests
+# demonstrate real enforcement. Against the sample chart several of these FAIL,
+# and the runner names the offending manifest and value - that is the point:
+# guardrails surface non-compliance.
+#
+#   spec.replicas            must be in [3, 5]         (sample primary = 2  -> fails)
+#   containers.ports.name    must be one-of http/https (sample has "health" -> fails)
+#   requests.memory          must be < 64Mi            (sample = 256Mi      -> fails)
+#   requests.cpu             must be < 250m            (sample = 250m       -> fails)
+#   limits.cpu               must equal 500m           (sample = 500m       -> passes)
+
+Deployment:
+  spec:
+    replicas: [3-5]
+    template:
+      spec:
+        containers:
+        - name: "{{ .Release.Name }}"
+          ports:
+          - name: http,https
+          resources:
+            requests:
+              memory: {lt: "64Mi"}
+              cpu: {lt: "250m"}
+            limits:
+              cpu: "500m"
+
+# ---------------------------------------------------------------------------
+# relations: cross-over checks, same mechanism as in standards.yaml. An org unit
+# adds its own here; corporate keeps theirs in standards.yaml. A relation
+# declared in this file runs as guardrail/<name>, so `only: [guardrail/*]`
+# selects an org unit's whole policy - per-manifest limits AND relations.
+#
+# relations:
+#   - name: NoServiceTargetsAnUndeclaredPort
+#     describe: an org-specific cross-over rule
+#     condition: Subset
+#     from:
+#       kinds: [Service]
+#       path: $.spec.ports[*].targetPort
+#     to:
+#       kinds: ["@workloads"]
+#       path: $.spec.template.spec.containers[*].ports[*].name

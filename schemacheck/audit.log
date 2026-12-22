@@ -1,0 +1,43 @@
+======================================================================
+helm chart audit trail
+  suite:    tests.yaml
+  chart:    ../my-app-chart
+  release:  my-app
+  platform: openshift
+  kinds:    DaemonSet, Deployment, StatefulSet
+  values files applied in order (last wins):
+    1. ../my-app-chart/values.yaml
+======================================================================
+
+check=ContainerImageTagIsPinned/DaemonSet kind=value condition=NoneHasSuffix result=PASS
+    first  DaemonSet:$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second expected (inline) -> [:latest]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=ContainerImageTagIsPinned/Deployment kind=value condition=NoneHasSuffix result=PASS
+    first  Deployment:$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second expected (inline) -> [:latest]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=Deployment
+
+check=ContainerImageTagIsPinned/StatefulSet kind=value condition=NoneHasSuffix result=PASS
+    first  StatefulSet:$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second expected (inline) -> [:latest]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=ServiceHealthPortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  Service:$.spec.ports[?(@.name=='health')].port -> [8081]
+    second ConfigMap:$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+
+check=ServiceType kind=value condition=Equal result=PASS
+    first  Service:$.spec.type -> [ClusterIP]
+    second expected (inline) -> [ClusterIP]
+
+======================================================================
+5 checks audited: 5 passed, 0 failed, 0 skipped
+======================================================================

@@ -1,0 +1,66 @@
+{{- if .Values.extraWorkloads.enabled }}
+# A second Deployment (same kind as the primary -> must be disambiguated by name),
+# plus a StatefulSet and a DaemonSet, all rendered alongside the primary workload.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels:
+    app: {{ .Release.Name }}-worker
+    version: {{ .Chart.AppVersion }}
+spec:
+  replicas: {{ .Values.extraWorkloads.workerReplicas | default 3 }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-worker
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-worker
+    spec:
+      containers:
+      - name: worker
+        image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-cache
+  labels:
+    app: {{ .Release.Name }}-cache
+    version: {{ .Chart.AppVersion }}
+spec:
+  serviceName: {{ .Release.Name }}-cache
+  replicas: {{ .Values.extraWorkloads.cacheReplicas | default 2 }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-cache
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-cache
+    spec:
+      containers:
+      - name: cache
+        image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ .Release.Name }}-agent
+  labels:
+    app: {{ .Release.Name }}-agent
+    version: {{ .Chart.AppVersion }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-agent
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-agent
+    spec:
+      containers:
+      - name: agent
+        image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+{{- end }}

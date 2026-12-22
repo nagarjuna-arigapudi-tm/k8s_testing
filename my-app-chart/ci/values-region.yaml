@@ -1,0 +1,2 @@
+# region overlay applied AFTER values-ha.yaml -> later file wins
+replicaCount: 6

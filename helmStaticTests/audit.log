@@ -1,0 +1,1408 @@
+======================================================================
+helm chart audit trail
+  suite:    tests.yml
+  chart:    ../my-app-chart
+  release:  my-app
+  platform: openshift
+  values files applied in order (last wins):
+    1. ../my-app-chart/values.yaml
+======================================================================
+
+check=AgentDaemonSetSelectorIsSet kind=value condition=Exists result=PASS
+    first  daemonset2(DaemonSet/my-app-agent):$.spec.selector.matchLabels.app -> [my-app-agent]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true
+
+check=CacheStatefulSetReplicas kind=value condition=Equal result=PASS
+    first  statefulset2(StatefulSet/my-app-cache):$.spec.replicas -> [2]
+    second baseline.cacheStatefulSetReplicas -> [2]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true
+
+check=CollectorHealthPath kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+    second baseline.collectorHealthPath -> [/]
+
+check=CollectorHealthPort kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    second baseline.collectorHealthPort -> [8081]
+
+check=CollectorLogLevelNotTooVerbose kind=value condition=NoneOf result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.service.telemetry.logs.level -> [info]
+    second baseline.collectorLogLevelNotTooVerbose -> [debug, trace]
+
+check=CollectorPipelineProcessors_logs kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.service.pipelines.logs.processors[*] -> [batch, memory_limiter]
+    second baseline.collectorPipelineProcessors_logs -> [batch, memory_limiter]
+
+check=CollectorPipelineProcessors_metrics kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.service.pipelines.metrics.processors[*] -> [batch, memory_limiter]
+    second baseline.collectorPipelineProcessors_metrics -> [batch, memory_limiter]
+
+check=CollectorPipelineProcessors_traces kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.service.pipelines.traces.processors[*] -> [batch, memory_limiter]
+    second baseline.collectorPipelineProcessors_traces -> [batch, memory_limiter]
+
+check=CollectorReceiverPort kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint |portFromEndpoint -> [8080]
+    second baseline.collectorReceiverPort -> [8080]
+
+check=ConfigMapData_APP_ENV kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data.APP_ENV -> [production]
+    second baseline.configMapData_APP_ENV -> [production]
+
+check=ConfigMapData_APP_NAME kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data.APP_NAME -> [my-app]
+    second baseline.configMapData_APP_NAME -> [my-app]
+
+check=ConfigMapData_LOG_LEVEL kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data.LOG_LEVEL -> [info]
+    second baseline.configMapData_LOG_LEVEL -> [info]
+
+check=ConfigMapName kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.metadata.name -> [my-app-config]
+    second baseline.configMapName -> [my-app-config]
+
+check=Dp_AppEnvIsSet kind=value condition=Exists result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[?(@.name=='APP_ENV')].value -> [production]
+
+check=Dp_CPULimit kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.limits.cpu -> [500m]
+    second baseline.cpuLimit -> [500m]
+
+check=Dp_CPURequest kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second baseline.cpuRequest -> [250m]
+
+check=Dp_CPURequestInRange kind=value condition=QuantityRange result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second baseline.cpuRequestInRange -> [1000m, 100m]
+
+check=Dp_CPURequestWithinLimit kind=cross condition=QuantityAtMost result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.limits.cpu -> [500m]
+
+check=Dp_CollectorHealthPortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+
+check=Dp_CollectorReceiverPortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint |portFromEndpoint -> [8080]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+
+check=Dp_ConfigMapVolumeReferencesRenderedConfigMap kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.volumes[*].configMap.name -> [my-app-config]
+    second configmap1(ConfigMap/my-app-config):$.metadata.name -> [my-app-config]
+
+check=Dp_ContainerAllowPrivilegeEscalation kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].securityContext.allowPrivilegeEscalation -> [false]
+    second baseline.containerAllowPrivilegeEscalation -> [false]
+
+check=Dp_ContainerEnvMatchesConfigMapData_APP_ENV kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[?(@.name=='APP_ENV')].value -> [production]
+    second configmap1(ConfigMap/my-app-config):$.data.APP_ENV -> [production]
+
+check=Dp_ContainerEnvMatchesConfigMapData_APP_NAME kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[?(@.name=='APP_NAME')].value -> [my-app]
+    second configmap1(ConfigMap/my-app-config):$.data.APP_NAME -> [my-app]
+
+check=Dp_ContainerEnvMatchesConfigMapData_LOG_LEVEL kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[?(@.name=='LOG_LEVEL')].value -> [info]
+    second configmap1(ConfigMap/my-app-config):$.data.LOG_LEVEL -> [info]
+
+check=Dp_ContainerImage kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second baseline.containerImage -> [nginx:1.24.0]
+
+check=Dp_ContainerImagePullPolicy kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].imagePullPolicy -> [IfNotPresent]
+    second baseline.containerImagePullPolicy -> [IfNotPresent]
+
+check=Dp_ContainerImageRegistry_dev kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].image -> [dev-registry.example.com/otel/nginx:1.24.0]
+    second baseline.containerImageRegistry_dev -> [dev-registry.example.com/otel/nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: image.registry=dev-registry.example.com/otel
+
+check=Dp_ContainerImageRegistry_prod kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].image -> [gcr.io/prod-project/otel/nginx:1.24.0]
+    second baseline.containerImageRegistry_prod -> [gcr.io/prod-project/otel/nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: image.registry=gcr.io/prod-project/otel
+
+check=Dp_ContainerImageTagIsPinned kind=value condition=NoneHasSuffix result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second baseline.containerImageTagIsPinned -> [:latest]
+
+check=Dp_ContainerPortNames kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+    second baseline.containerPortNames -> [health, http]
+
+check=Dp_ContainerPortNumbers kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    second baseline.containerPortNumbers -> [8080, 8081]
+
+check=Dp_ContainerPortsAreUnique kind=value condition=Unique result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+
+check=Dp_ContainerRunAsNonRoot kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].securityContext.runAsNonRoot -> [true]
+    second baseline.containerRunAsNonRoot -> [true]
+
+check=Dp_CredentialsEnvValue kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+    second baseline.credentialsEnvValue -> [/var/secrets/google/key.json]
+
+check=Dp_CredentialsPathIsMounted kind=cross condition=EachUnder result=FAIL
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+    reason "/var/secrets/google/key.json" is not under any of [/etc/config /var/cache]
+               first  deployment1(Deployment/my-app-deployment) $.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+               second deployment1(Deployment/my-app-deployment) $.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+
+check=Dp_DeclaredVolumesAreMounted kind=cross condition=Subset result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.volumes[*].name -> [cache, config]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].volumeMounts[*].name -> [cache, config]
+
+check=Dp_DeploymentAppLabelIsSet kind=value condition=Exists result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.metadata.labels.app -> [my-app]
+
+check=Dp_DeploymentSelectorMatchesPodLabels kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.selector.matchLabels.app -> [my-app]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.metadata.labels.app -> [my-app]
+
+check=Dp_DeploymentUsesRenderedServiceAccount kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.serviceAccountName -> [my-app-sa]
+    second serviceaccount1(ServiceAccount/my-app-sa):$.metadata.name -> [my-app-sa]
+
+check=Dp_EnvVarNamesAreConventional kind=value condition=RegEX result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].env[*].name -> [APP_ENV, APP_NAME, GOOGLE_APPLICATION_CREDENTIALS, LOG_LEVEL]
+    second baseline.envVarNamesAreConventional -> [^[A-Z][A-Z0-9_]*$]
+
+check=Dp_LivenessInitialDelayIsSane kind=value condition=Range result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].livenessProbe.initialDelaySeconds -> [30]
+    second baseline.livenessInitialDelayIsSane -> [0, 300]
+
+check=Dp_LivenessPeriodIsSane kind=value condition=Range result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].livenessProbe.periodSeconds -> [10]
+    second baseline.livenessPeriodIsSane -> [1, 300]
+
+check=Dp_LivenessProbePathMatchesCollectorHealthPath kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].livenessProbe.httpGet.path -> [/]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+
+check=Dp_LivenessProbePortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].livenessProbe.httpGet.port -> [8081]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+
+check=Dp_LivenessProbePortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].livenessProbe.httpGet.port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+
+check=Dp_MemoryLimit kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.limits.memory -> [512Mi]
+    second baseline.memoryLimit -> [512Mi]
+
+check=Dp_MemoryRequest kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.requests.memory -> [256Mi]
+    second baseline.memoryRequest -> [256Mi]
+
+check=Dp_MemoryRequestWithinLimit kind=cross condition=QuantityAtMost result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.requests.memory -> [256Mi]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].resources.limits.memory -> [512Mi]
+
+check=Dp_MetricsServiceSelectorMatchesPods kind=cross condition=Equal result=PASS
+    first  service2(Service/my-app-metrics):$.spec.selector.app -> [my-app]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: metricsService.enabled=true
+
+check=Dp_MountPathsAreAbsolute kind=value condition=RegEX result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+    second baseline.mountPathsAreAbsolute -> [^/]
+
+check=Dp_PodFSGroup kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.securityContext.fsGroup -> [2000]
+    second baseline.podFSGroup -> [2000]
+
+check=Dp_PodRunAsNonRoot kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.securityContext.runAsNonRoot -> [true]
+    second baseline.podRunAsNonRoot -> [true]
+
+check=Dp_PodRunAsUser kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.securityContext.runAsUser -> [1000]
+    second baseline.podRunAsUser -> [1000]
+
+check=Dp_PrimaryWorkloadDisambiguated kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.selector.matchLabels.app -> [my-app]
+    second baseline.primaryWorkloadDisambiguated -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true
+
+check=Dp_ReadinessInitialDelayIsSane kind=value condition=Range result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].readinessProbe.initialDelaySeconds -> [5]
+    second baseline.readinessInitialDelayIsSane -> [0, 300]
+
+check=Dp_ReadinessPeriodIsSane kind=value condition=Range result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].readinessProbe.periodSeconds -> [5]
+    second baseline.readinessPeriodIsSane -> [1, 300]
+
+check=Dp_ReadinessProbePathMatchesCollectorHealthPath kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].readinessProbe.httpGet.path -> [/]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+
+check=Dp_ReadinessProbePortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+
+check=Dp_ReadinessProbePortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+
+check=Dp_ServiceSelectorMatchesPodLabels kind=cross condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.selector.app -> [my-app]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.metadata.labels.app -> [my-app]
+
+check=Dp_ServiceTargetPortsResolveToContainerPorts kind=cross condition=Subset result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[*].targetPort -> [health, http]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+
+check=Dp_ValuesFilesDriveReplicaCount kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.replicas -> [6]
+    second baseline.valuesFilesDriveReplicaCount -> [6]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/ci/values-ha.yaml
+             2. ../my-app-chart/ci/values-region.yaml
+           valuesFilesOnly: suite-wide `set` dropped
+
+check=Dp_VolumeMountsResolveToDeclaredVolumes kind=cross condition=Subset result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.containers[*].volumeMounts[*].name -> [cache, config]
+    second deployment1(Deployment/my-app-deployment):$.spec.template.spec.volumes[*].name -> [cache, config]
+
+check=Dp_VolumeNamesFollowPattern kind=value condition=RegEX result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.template.spec.volumes[*].name -> [cache, config]
+    second baseline.volumeNamesFollowPattern -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+
+check=Dp_WorkloadLabels kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.metadata.labels.app -> [my-app]
+    second baseline.workloadLabels -> [my-app]
+
+check=Dp_WorkloadName kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.metadata.name -> [my-app-deployment]
+    second baseline.deployment1.metadata.name -> [my-app-deployment]
+
+check=Dp_WorkloadNameIsDNSSubdomain kind=value condition=RegEX result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.metadata.name -> [my-app-deployment]
+    second baseline.workloadNameIsDNSSubdomain -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+
+check=Dp_WorkloadReplicas kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.replicas -> [2]
+    second baseline.workloadReplicas -> [2]
+
+check=Dp_WorkloadReplicasInRange kind=value condition=Range result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.spec.replicas -> [2]
+    second baseline.workloadReplicasInRange -> [1, 7]
+
+check=Dp_WorkloadVersionLabel kind=value condition=Equal result=PASS
+    first  deployment1(Deployment/my-app-deployment):$.metadata.labels.version -> [2.0.0]
+    second baseline.workloadVersionLabel -> [2.0.0]
+
+check=Ds_AppEnvIsSet kind=value condition=Exists result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[?(@.name=='APP_ENV')].value -> [production]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CPULimit kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.limits.cpu -> [500m]
+    second baseline.cpuLimit -> [500m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CPURequest kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second baseline.cpuRequest -> [250m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CPURequestInRange kind=value condition=QuantityRange result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second baseline.cpuRequestInRange -> [1000m, 100m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CPURequestWithinLimit kind=cross condition=QuantityAtMost result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.limits.cpu -> [500m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CollectorHealthPortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CollectorReceiverPortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint |portFromEndpoint -> [8080]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ConfigMapVolumeReferencesRenderedConfigMap kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.volumes[*].configMap.name -> [my-app-config]
+    second configmap1(ConfigMap/my-app-config):$.metadata.name -> [my-app-config]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerAllowPrivilegeEscalation kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].securityContext.allowPrivilegeEscalation -> [false]
+    second baseline.containerAllowPrivilegeEscalation -> [false]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerEnvMatchesConfigMapData_APP_ENV kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[?(@.name=='APP_ENV')].value -> [production]
+    second configmap1(ConfigMap/my-app-config):$.data.APP_ENV -> [production]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerEnvMatchesConfigMapData_APP_NAME kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[?(@.name=='APP_NAME')].value -> [my-app]
+    second configmap1(ConfigMap/my-app-config):$.data.APP_NAME -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerEnvMatchesConfigMapData_LOG_LEVEL kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[?(@.name=='LOG_LEVEL')].value -> [info]
+    second configmap1(ConfigMap/my-app-config):$.data.LOG_LEVEL -> [info]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerImage kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second baseline.containerImage -> [nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerImagePullPolicy kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].imagePullPolicy -> [IfNotPresent]
+    second baseline.containerImagePullPolicy -> [IfNotPresent]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerImageRegistry_dev kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].image -> [dev-registry.example.com/otel/nginx:1.24.0]
+    second baseline.containerImageRegistry_dev -> [dev-registry.example.com/otel/nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: image.registry=dev-registry.example.com/otel workload.kind=DaemonSet
+
+check=Ds_ContainerImageRegistry_prod kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].image -> [gcr.io/prod-project/otel/nginx:1.24.0]
+    second baseline.containerImageRegistry_prod -> [gcr.io/prod-project/otel/nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: image.registry=gcr.io/prod-project/otel workload.kind=DaemonSet
+
+check=Ds_ContainerImageTagIsPinned kind=value condition=NoneHasSuffix result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second baseline.containerImageTagIsPinned -> [:latest]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerPortNames kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+    second baseline.containerPortNames -> [health, http]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerPortNumbers kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    second baseline.containerPortNumbers -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerPortsAreUnique kind=value condition=Unique result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ContainerRunAsNonRoot kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].securityContext.runAsNonRoot -> [true]
+    second baseline.containerRunAsNonRoot -> [true]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CredentialsEnvValue kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+    second baseline.credentialsEnvValue -> [/var/secrets/google/key.json]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_CredentialsPathIsMounted kind=cross condition=EachUnder result=FAIL
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+    reason "/var/secrets/google/key.json" is not under any of [/etc/config /var/cache]
+               first  daemonset1(DaemonSet/my-app-daemonset) $.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+               second daemonset1(DaemonSet/my-app-daemonset) $.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+
+check=Ds_DeclaredVolumesAreMounted kind=cross condition=Subset result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.volumes[*].name -> [cache, config]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].volumeMounts[*].name -> [cache, config]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_DeploymentAppLabelIsSet kind=value condition=Exists result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_DeploymentSelectorMatchesPodLabels kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.selector.matchLabels.app -> [my-app]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_DeploymentUsesRenderedServiceAccount kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.serviceAccountName -> [my-app-sa]
+    second serviceaccount1(ServiceAccount/my-app-sa):$.metadata.name -> [my-app-sa]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_EnvVarNamesAreConventional kind=value condition=RegEX result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].env[*].name -> [APP_ENV, APP_NAME, GOOGLE_APPLICATION_CREDENTIALS, LOG_LEVEL]
+    second baseline.envVarNamesAreConventional -> [^[A-Z][A-Z0-9_]*$]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_LivenessInitialDelayIsSane kind=value condition=Range result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].livenessProbe.initialDelaySeconds -> [30]
+    second baseline.livenessInitialDelayIsSane -> [0, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_LivenessPeriodIsSane kind=value condition=Range result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].livenessProbe.periodSeconds -> [10]
+    second baseline.livenessPeriodIsSane -> [1, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_LivenessProbePathMatchesCollectorHealthPath kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].livenessProbe.httpGet.path -> [/]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_LivenessProbePortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].livenessProbe.httpGet.port -> [8081]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_LivenessProbePortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].livenessProbe.httpGet.port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_MemoryLimit kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.limits.memory -> [512Mi]
+    second baseline.memoryLimit -> [512Mi]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_MemoryRequest kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.requests.memory -> [256Mi]
+    second baseline.memoryRequest -> [256Mi]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_MemoryRequestWithinLimit kind=cross condition=QuantityAtMost result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.requests.memory -> [256Mi]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].resources.limits.memory -> [512Mi]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_MetricsServiceSelectorMatchesPods kind=cross condition=Equal result=PASS
+    first  service2(Service/my-app-metrics):$.spec.selector.app -> [my-app]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: metricsService.enabled=true workload.kind=DaemonSet
+
+check=Ds_MountPathsAreAbsolute kind=value condition=RegEX result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+    second baseline.mountPathsAreAbsolute -> [^/]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_PodFSGroup kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.securityContext.fsGroup -> [2000]
+    second baseline.podFSGroup -> [2000]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_PodRunAsNonRoot kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.securityContext.runAsNonRoot -> [true]
+    second baseline.podRunAsNonRoot -> [true]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_PodRunAsUser kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.securityContext.runAsUser -> [1000]
+    second baseline.podRunAsUser -> [1000]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_PrimaryWorkloadDisambiguated kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.selector.matchLabels.app -> [my-app]
+    second baseline.primaryWorkloadDisambiguated -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true workload.kind=DaemonSet
+
+check=Ds_ReadinessInitialDelayIsSane kind=value condition=Range result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].readinessProbe.initialDelaySeconds -> [5]
+    second baseline.readinessInitialDelayIsSane -> [0, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ReadinessPeriodIsSane kind=value condition=Range result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].readinessProbe.periodSeconds -> [5]
+    second baseline.readinessPeriodIsSane -> [1, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ReadinessProbePathMatchesCollectorHealthPath kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].readinessProbe.httpGet.path -> [/]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ReadinessProbePortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ReadinessProbePortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ServiceSelectorMatchesPodLabels kind=cross condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.selector.app -> [my-app]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_ServiceTargetPortsResolveToContainerPorts kind=cross condition=Subset result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[*].targetPort -> [health, http]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_VolumeMountsResolveToDeclaredVolumes kind=cross condition=Subset result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.containers[*].volumeMounts[*].name -> [cache, config]
+    second daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.volumes[*].name -> [cache, config]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_VolumeNamesFollowPattern kind=value condition=RegEX result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.spec.template.spec.volumes[*].name -> [cache, config]
+    second baseline.volumeNamesFollowPattern -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_WorkloadLabels kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.metadata.labels.app -> [my-app]
+    second baseline.workloadLabels -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_WorkloadName kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.metadata.name -> [my-app-daemonset]
+    second baseline.daemonset1.metadata.name -> [my-app-daemonset]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_WorkloadNameIsDNSSubdomain kind=value condition=RegEX result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.metadata.name -> [my-app-daemonset]
+    second baseline.workloadNameIsDNSSubdomain -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=Ds_WorkloadVersionLabel kind=value condition=Equal result=PASS
+    first  daemonset1(DaemonSet/my-app-daemonset):$.metadata.labels.version -> [2.0.0]
+    second baseline.workloadVersionLabel -> [2.0.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=DaemonSet
+
+check=MainServiceStillSelectable kind=value condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[?(@.name=='http')].port -> [8080]
+    second baseline.mainServiceStillSelectable -> [8080]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: metricsService.enabled=true
+
+check=MetricsAndMainServiceShareSelector kind=cross condition=Equal result=PASS
+    first  service2(Service/my-app-metrics):$.spec.selector.app -> [my-app]
+    second service1(Service/my-app-service):$.spec.selector.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: metricsService.enabled=true
+
+check=MetricsServicePort kind=value condition=Equal result=PASS
+    first  service2(Service/my-app-metrics):$.spec.ports[*].port -> [9090]
+    second baseline.metricsServicePort -> [9090]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: metricsService.enabled=true
+
+check=PipelinesStartWithRequiredProcessor kind=value condition=Equal result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.service.pipelines.*.processors[0] -> [memory_limiter, memory_limiter, memory_limiter]
+    second baseline.pipelinesStartWithRequiredProcessor -> [memory_limiter]
+
+check=RoleBindingName kind=value condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.metadata.name -> [my-app-rolebinding]
+    second baseline.roleBindingName -> [my-app-rolebinding]
+
+check=RoleBindingReferencesRenderedRole kind=cross condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.roleRef.name -> [my-app-role]
+    second role1(Role/my-app-role):$.metadata.name -> [my-app-role]
+
+check=RoleBindingRoleRefAPIGroup kind=value condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.roleRef.apiGroup -> [rbac.authorization.k8s.io]
+    second baseline.roleBindingRoleRefAPIGroup -> [rbac.authorization.k8s.io]
+
+check=RoleBindingRoleRefKind kind=value condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.roleRef.kind -> [Role]
+    second baseline.roleBindingRoleRefKind -> [Role]
+
+check=RoleBindingSubjectIsRenderedServiceAccount kind=cross condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.subjects[*].name -> [my-app-sa]
+    second serviceaccount1(ServiceAccount/my-app-sa):$.metadata.name -> [my-app-sa]
+
+check=RoleBindingSubjectKind kind=value condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.subjects[*].kind -> [ServiceAccount]
+    second baseline.roleBindingSubjectKind -> [ServiceAccount]
+
+check=RoleBindingSubjectNamespace kind=value condition=Equal result=PASS
+    first  rolebinding1(RoleBinding/my-app-rolebinding):$.subjects[*].namespace -> [default]
+    second baseline.roleBindingSubjectNamespace -> [default]
+
+check=RoleName kind=value condition=Equal result=PASS
+    first  role1(Role/my-app-role):$.metadata.name -> [my-app-role]
+    second baseline.roleName -> [my-app-role]
+
+check=RoleRuleResources_0 kind=value condition=Equal result=PASS
+    first  role1(Role/my-app-role):$.rules[0].resources[*] -> [configmaps]
+    second baseline.roleRuleResources_0 -> [configmaps]
+
+check=RoleRuleVerbs_0 kind=value condition=Equal result=PASS
+    first  role1(Role/my-app-role):$.rules[0].verbs[*] -> [get, list]
+    second baseline.roleRuleVerbs_0 -> [get, list]
+
+check=RoleVerbsAreValid kind=value condition=Subset result=PASS
+    first  role1(Role/my-app-role):$.rules[*].verbs[*] -> [get, list]
+    second baseline.roleVerbsAreValid -> [*, create, delete, get, list, patch, update, watch]
+
+check=RouteAPIVersion kind=value condition=Equal result=PASS
+    first  route1(Route/my-app-route):$.apiVersion -> [route.openshift.io/v1]
+    second baseline.routeAPIVersion -> [route.openshift.io/v1]
+
+check=RouteHost kind=value condition=Equal result=PASS
+    first  route1(Route/my-app-route):$.spec.host -> [my-app.example.com]
+    second baseline.routeHost -> [my-app.example.com]
+
+check=RouteName kind=value condition=Equal result=PASS
+    first  route1(Route/my-app-route):$.metadata.name -> [my-app-route]
+    second baseline.routeName -> [my-app-route]
+
+check=RouteNameIsDNSSubdomain kind=value condition=RegEX result=PASS
+    first  route1(Route/my-app-route):$.metadata.name -> [my-app-route]
+    second baseline.routeNameIsDNSSubdomain -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+
+check=RouteNamespace kind=value condition=Equal result=PASS
+    first  route1(Route/my-app-route):$.metadata.namespace -> [default]
+    second baseline.routeNamespace -> [default]
+
+check=RouteTargetKind kind=value condition=Equal result=PASS
+    first  route1(Route/my-app-route):$.spec.to.kind -> [Service]
+    second baseline.routeTargetKind -> [Service]
+
+check=RouteTargetPortIsAServicePortName kind=cross condition=Subset result=PASS
+    first  route1(Route/my-app-route):$.spec.port.targetPort -> [http]
+    second service1(Service/my-app-service):$.spec.ports[*].name -> [health, http]
+
+check=RouteTargetsRenderedService kind=cross condition=Equal result=PASS
+    first  route1(Route/my-app-route):$.spec.to.name -> [my-app-service]
+    second service1(Service/my-app-service):$.metadata.name -> [my-app-service]
+
+check=ServiceAccountName kind=value condition=Equal result=PASS
+    first  serviceaccount1(ServiceAccount/my-app-sa):$.metadata.name -> [my-app-sa]
+    second baseline.serviceAccountName -> [my-app-sa]
+
+check=ServiceAccountNameIsDNSSubdomain kind=value condition=RegEX result=PASS
+    first  serviceaccount1(ServiceAccount/my-app-sa):$.metadata.name -> [my-app-sa]
+    second baseline.serviceAccountNameIsDNSSubdomain -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+
+check=ServiceAppPortMatchesCollectorReceiverPort kind=cross condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[?(@.name=='http')].port -> [8080]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint |portFromEndpoint -> [8080]
+
+check=ServiceAppPortNameIsConfigurable kind=value condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[*].name -> [grpc, health]
+    second baseline.serviceAppPortNameIsConfigurable -> [grpc, health]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: service.appPortName=grpc
+
+check=ServiceHealthPortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[?(@.name=='health')].port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+
+check=ServiceName kind=value condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.metadata.name -> [my-app-service]
+    second baseline.serviceName -> [my-app-service]
+
+check=ServicePortNames kind=value condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[*].name -> [health, http]
+    second baseline.servicePortNames -> [health, http]
+
+check=ServicePortNumbers kind=value condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[*].port -> [8080, 8081]
+    second baseline.servicePortNumbers -> [8080, 8081]
+
+check=ServiceType kind=value condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.type -> [ClusterIP]
+    second baseline.serviceType -> [ClusterIP]
+
+check=Ss_AppEnvIsSet kind=value condition=Exists result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[?(@.name=='APP_ENV')].value -> [production]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CPULimit kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.limits.cpu -> [500m]
+    second baseline.cpuLimit -> [500m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CPURequest kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second baseline.cpuRequest -> [250m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CPURequestInRange kind=value condition=QuantityRange result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second baseline.cpuRequestInRange -> [1000m, 100m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CPURequestWithinLimit kind=cross condition=QuantityAtMost result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.requests.cpu -> [250m]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.limits.cpu -> [500m]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CollectorHealthPortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CollectorReceiverPortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.receivers.otlp.protocols.http.endpoint |portFromEndpoint -> [8080]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ConfigMapVolumeReferencesRenderedConfigMap kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.volumes[*].configMap.name -> [my-app-config]
+    second configmap1(ConfigMap/my-app-config):$.metadata.name -> [my-app-config]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerAllowPrivilegeEscalation kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].securityContext.allowPrivilegeEscalation -> [false]
+    second baseline.containerAllowPrivilegeEscalation -> [false]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerEnvMatchesConfigMapData_APP_ENV kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[?(@.name=='APP_ENV')].value -> [production]
+    second configmap1(ConfigMap/my-app-config):$.data.APP_ENV -> [production]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerEnvMatchesConfigMapData_APP_NAME kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[?(@.name=='APP_NAME')].value -> [my-app]
+    second configmap1(ConfigMap/my-app-config):$.data.APP_NAME -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerEnvMatchesConfigMapData_LOG_LEVEL kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[?(@.name=='LOG_LEVEL')].value -> [info]
+    second configmap1(ConfigMap/my-app-config):$.data.LOG_LEVEL -> [info]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerImage kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second baseline.containerImage -> [nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerImagePullPolicy kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].imagePullPolicy -> [IfNotPresent]
+    second baseline.containerImagePullPolicy -> [IfNotPresent]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerImageRegistry_dev kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].image -> [dev-registry.example.com/otel/nginx:1.24.0]
+    second baseline.containerImageRegistry_dev -> [dev-registry.example.com/otel/nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: image.registry=dev-registry.example.com/otel workload.kind=StatefulSet
+
+check=Ss_ContainerImageRegistry_prod kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].image -> [gcr.io/prod-project/otel/nginx:1.24.0]
+    second baseline.containerImageRegistry_prod -> [gcr.io/prod-project/otel/nginx:1.24.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: image.registry=gcr.io/prod-project/otel workload.kind=StatefulSet
+
+check=Ss_ContainerImageTagIsPinned kind=value condition=NoneHasSuffix result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].image -> [nginx:1.24.0]
+    second baseline.containerImageTagIsPinned -> [:latest]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerPortNames kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+    second baseline.containerPortNames -> [health, http]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerPortNumbers kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    second baseline.containerPortNumbers -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerPortsAreUnique kind=value condition=Unique result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ContainerRunAsNonRoot kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].securityContext.runAsNonRoot -> [true]
+    second baseline.containerRunAsNonRoot -> [true]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CredentialsEnvValue kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+    second baseline.credentialsEnvValue -> [/var/secrets/google/key.json]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_CredentialsPathIsMounted kind=cross condition=EachUnder result=FAIL
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+    reason "/var/secrets/google/key.json" is not under any of [/etc/config /var/cache]
+               first  statefulset1(StatefulSet/my-app-statefulset) $.spec.template.spec.containers[*].env[?(@.name=='GOOGLE_APPLICATION_CREDENTIALS')].value -> [/var/secrets/google/key.json]
+               second statefulset1(StatefulSet/my-app-statefulset) $.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+
+check=Ss_DeclaredVolumesAreMounted kind=cross condition=Subset result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.volumes[*].name -> [cache, config]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].volumeMounts[*].name -> [cache, config]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_DeploymentAppLabelIsSet kind=value condition=Exists result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_DeploymentSelectorMatchesPodLabels kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.selector.matchLabels.app -> [my-app]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_DeploymentUsesRenderedServiceAccount kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.serviceAccountName -> [my-app-sa]
+    second serviceaccount1(ServiceAccount/my-app-sa):$.metadata.name -> [my-app-sa]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_EnvVarNamesAreConventional kind=value condition=RegEX result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].env[*].name -> [APP_ENV, APP_NAME, GOOGLE_APPLICATION_CREDENTIALS, LOG_LEVEL]
+    second baseline.envVarNamesAreConventional -> [^[A-Z][A-Z0-9_]*$]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_LivenessInitialDelayIsSane kind=value condition=Range result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].livenessProbe.initialDelaySeconds -> [30]
+    second baseline.livenessInitialDelayIsSane -> [0, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_LivenessPeriodIsSane kind=value condition=Range result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].livenessProbe.periodSeconds -> [10]
+    second baseline.livenessPeriodIsSane -> [1, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_LivenessProbePathMatchesCollectorHealthPath kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].livenessProbe.httpGet.path -> [/]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_LivenessProbePortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].livenessProbe.httpGet.port -> [8081]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_LivenessProbePortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].livenessProbe.httpGet.port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_MemoryLimit kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.limits.memory -> [512Mi]
+    second baseline.memoryLimit -> [512Mi]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_MemoryRequest kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.requests.memory -> [256Mi]
+    second baseline.memoryRequest -> [256Mi]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_MemoryRequestWithinLimit kind=cross condition=QuantityAtMost result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.requests.memory -> [256Mi]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].resources.limits.memory -> [512Mi]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_MetricsServiceSelectorMatchesPods kind=cross condition=Equal result=PASS
+    first  service2(Service/my-app-metrics):$.spec.selector.app -> [my-app]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: metricsService.enabled=true workload.kind=StatefulSet
+
+check=Ss_MountPathsAreAbsolute kind=value condition=RegEX result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].volumeMounts[*].mountPath -> [/etc/config, /var/cache]
+    second baseline.mountPathsAreAbsolute -> [^/]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_PodFSGroup kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.securityContext.fsGroup -> [2000]
+    second baseline.podFSGroup -> [2000]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_PodRunAsNonRoot kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.securityContext.runAsNonRoot -> [true]
+    second baseline.podRunAsNonRoot -> [true]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_PodRunAsUser kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.securityContext.runAsUser -> [1000]
+    second baseline.podRunAsUser -> [1000]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_PrimaryWorkloadDisambiguated kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.selector.matchLabels.app -> [my-app]
+    second baseline.primaryWorkloadDisambiguated -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true workload.kind=StatefulSet
+
+check=Ss_ReadinessInitialDelayIsSane kind=value condition=Range result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].readinessProbe.initialDelaySeconds -> [5]
+    second baseline.readinessInitialDelayIsSane -> [0, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ReadinessPeriodIsSane kind=value condition=Range result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].readinessProbe.periodSeconds -> [5]
+    second baseline.readinessPeriodIsSane -> [1, 300]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ReadinessProbePathMatchesCollectorHealthPath kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].readinessProbe.httpGet.path -> [/]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.path -> [/]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ReadinessProbePortIsAContainerPort kind=cross condition=Subset result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ReadinessProbePortMatchesCollectorHealthPort kind=cross condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second configmap1(ConfigMap/my-app-config):$.data['config.yaml'] > $.extensions.health_check.endpoint |portFromEndpoint -> [8081]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ServiceSelectorMatchesPodLabels kind=cross condition=Equal result=PASS
+    first  service1(Service/my-app-service):$.spec.selector.app -> [my-app]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.metadata.labels.app -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ServiceTargetPortsResolveToContainerPorts kind=cross condition=Subset result=PASS
+    first  service1(Service/my-app-service):$.spec.ports[*].targetPort -> [health, http]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_ValuesFilesDriveReplicaCount kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.replicas -> [6]
+    second baseline.valuesFilesDriveReplicaCount -> [6]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/ci/values-ha.yaml
+             2. ../my-app-chart/ci/values-region.yaml
+           valuesFilesOnly: suite-wide `set` dropped
+           overrides: workload.kind=StatefulSet
+
+check=Ss_VolumeMountsResolveToDeclaredVolumes kind=cross condition=Subset result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.containers[*].volumeMounts[*].name -> [cache, config]
+    second statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.volumes[*].name -> [cache, config]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_VolumeNamesFollowPattern kind=value condition=RegEX result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.template.spec.volumes[*].name -> [cache, config]
+    second baseline.volumeNamesFollowPattern -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_WorkloadLabels kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.metadata.labels.app -> [my-app]
+    second baseline.workloadLabels -> [my-app]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_WorkloadName kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.metadata.name -> [my-app-statefulset]
+    second baseline.statefulset1.metadata.name -> [my-app-statefulset]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_WorkloadNameIsDNSSubdomain kind=value condition=RegEX result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.metadata.name -> [my-app-statefulset]
+    second baseline.workloadNameIsDNSSubdomain -> [^[a-z0-9]([a-z0-9-]*[a-z0-9])?$]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_WorkloadReplicas kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.replicas -> [2]
+    second baseline.workloadReplicas -> [2]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_WorkloadReplicasInRange kind=value condition=Range result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.spec.replicas -> [2]
+    second baseline.workloadReplicasInRange -> [1, 7]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=Ss_WorkloadVersionLabel kind=value condition=Equal result=PASS
+    first  statefulset1(StatefulSet/my-app-statefulset):$.metadata.labels.version -> [2.0.0]
+    second baseline.workloadVersionLabel -> [2.0.0]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: workload.kind=StatefulSet
+
+check=ValuesFileEnablesMetricsService kind=value condition=Equal result=PASS
+    first  service2(Service/my-app-metrics):$.spec.ports[*].port -> [9090]
+    second baseline.valuesFileEnablesMetricsService -> [9090]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/ci/values-ha.yaml
+           valuesFilesOnly: suite-wide `set` dropped
+
+check=WorkerDeploymentReplicasDisambiguated kind=value condition=Equal result=PASS
+    first  deployment2(Deployment/my-app-worker):$.spec.replicas -> [3]
+    second baseline.workerDeploymentReplicasDisambiguated -> [3]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true
+
+check=WorkerDeploymentSelectorMatchesPods kind=cross condition=Equal result=PASS
+    first  deployment2(Deployment/my-app-worker):$.spec.selector.matchLabels.app -> [my-app-worker]
+    second deployment2(Deployment/my-app-worker):$.spec.template.metadata.labels.app -> [my-app-worker]
+    render values files applied in order (last wins):
+             1. ../my-app-chart/values.yaml
+           overrides: extraWorkloads.enabled=true
+
+check=guardrail/Deployment/spec.replicas kind=guardrail condition=Range 3-5 result=FAIL
+    first  Deployment:$.spec.replicas -> [my-app-deployment=[2]]
+    second constraint -> [3, 5]
+    reason requires Range 3-5
+               my-app-deployment: value 2 is outside [3, 5] (found [2])
+
+check=guardrail/Deployment/spec.template.spec.containers(my-app) kind=guardrail condition=Exists element name=my-app present result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')] -> [my-app-deployment=[map[env:[map[name:APP_ENV value:production] map[name:APP_NAME value:my-app] map[name:LOG_LEVEL value:info] map[name:GOOGLE_APPLICATION_CREDENTIALS value:/var/secrets/google/key.json]] image:nginx:1.24.0 imagePullPolicy:IfNotPresent livenessProbe:map[httpGet:map[path:/ port:8081] initialDelaySeconds:30 periodSeconds:10] name:my-app ports:[map[containerPort:8080 name:http protocol:TCP] map[containerPort:8081 name:health protocol:TCP]] readinessProbe:map[httpGet:map[path:/ port:8081] initialDelaySeconds:5 periodSeconds:5] resources:map[limits:map[cpu:500m memory:512Mi] requests:map[cpu:250m memory:256Mi]] securityContext:map[allowPrivilegeEscalation:false readOnlyRootFilesystem:false runAsNonRoot:true runAsUser:1000] volumeMounts:[map[mountPath:/etc/config name:config] map[mountPath:/var/cache name:cache]]]]]
+    second constraint -> []
+
+check=guardrail/Deployment/spec.template.spec.containers(my-app).ports[].name kind=guardrail condition=Subset http,https result=FAIL
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].ports[*].name -> [my-app-deployment=[health, http]]
+    second constraint -> [http, https]
+    reason requires Subset http,https
+               my-app-deployment: values [health] are not in the expected set (found [health, http])
+
+check=guardrail/Deployment/spec.template.spec.containers(my-app).resources.limits.cpu kind=guardrail condition=Equal 500m result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].resources.limits.cpu -> [my-app-deployment=[500m]]
+    second constraint -> [500m]
+
+check=guardrail/Deployment/spec.template.spec.containers(my-app).resources.requests.cpu kind=guardrail condition=LessThan {lt: 250m} result=FAIL
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].resources.requests.cpu -> [my-app-deployment=[250m]]
+    second constraint -> [250m]
+    reason requires LessThan {lt: 250m}
+               my-app-deployment: value 250m fails LessThan 250m (found [250m])
+
+check=guardrail/Deployment/spec.template.spec.containers(my-app).resources.requests.memory kind=guardrail condition=LessThan {lt: 64Mi} result=FAIL
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].resources.requests.memory -> [my-app-deployment=[256Mi]]
+    second constraint -> [64Mi]
+    reason requires LessThan {lt: 64Mi}
+               my-app-deployment: value 256Mi fails LessThan 64Mi (found [256Mi])
+
+check=standard/Deployment/metadata.labels.app kind=standard condition=Equal {{ .Release.Name }} result=PASS
+    first  Deployment:$.metadata.labels.app -> [my-app-deployment=[my-app]]
+    second constraint -> [my-app]
+
+check=standard/Deployment/metadata.labels.version kind=standard condition=Exists (exists) result=PASS
+    first  Deployment:$.metadata.labels.version -> [my-app-deployment=[2.0.0]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.metadata.annotations.prometheus.io_port kind=standard condition=Exists (exists) result=PASS
+    first  Deployment:$.spec.template.metadata.annotations['prometheus.io/port'] -> [my-app-deployment=[8080]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.metadata.annotations.prometheus.io_scrape kind=standard condition=Equal true result=PASS
+    first  Deployment:$.spec.template.metadata.annotations['prometheus.io/scrape'] -> [my-app-deployment=[true]]
+    second constraint -> [true]
+
+check=standard/Deployment/spec.template.metadata.labels.app kind=standard condition=Exists (exists) result=PASS
+    first  Deployment:$.spec.template.metadata.labels.app -> [my-app-deployment=[my-app]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.spec.containers(my-app) kind=standard condition=Exists element name=my-app present result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')] -> [my-app-deployment=[map[env:[map[name:APP_ENV value:production] map[name:APP_NAME value:my-app] map[name:LOG_LEVEL value:info] map[name:GOOGLE_APPLICATION_CREDENTIALS value:/var/secrets/google/key.json]] image:nginx:1.24.0 imagePullPolicy:IfNotPresent livenessProbe:map[httpGet:map[path:/ port:8081] initialDelaySeconds:30 periodSeconds:10] name:my-app ports:[map[containerPort:8080 name:http protocol:TCP] map[containerPort:8081 name:health protocol:TCP]] readinessProbe:map[httpGet:map[path:/ port:8081] initialDelaySeconds:5 periodSeconds:5] resources:map[limits:map[cpu:500m memory:512Mi] requests:map[cpu:250m memory:256Mi]] securityContext:map[allowPrivilegeEscalation:false readOnlyRootFilesystem:false runAsNonRoot:true runAsUser:1000] volumeMounts:[map[mountPath:/etc/config name:config] map[mountPath:/var/cache name:cache]]]]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.spec.containers(my-app).env(APP_ENV) kind=standard condition=Exists element name=APP_ENV present result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].env[?(@.name=='APP_ENV')] -> [my-app-deployment=[map[name:APP_ENV value:production]]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.spec.containers(my-app).env(APP_ENV).value kind=standard condition=Equal production result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].env[?(@.name=='APP_ENV')].value -> [my-app-deployment=[production]]
+    second constraint -> [production]
+
+check=standard/Deployment/spec.template.spec.containers(my-app).env(LOG_LEVEL) kind=standard condition=Exists element name=LOG_LEVEL present result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].env[?(@.name=='LOG_LEVEL')] -> [my-app-deployment=[map[name:LOG_LEVEL value:info]]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.spec.containers(my-app).env(LOG_LEVEL).value kind=standard condition=Exists (non-empty) result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].env[?(@.name=='LOG_LEVEL')].value -> [my-app-deployment=[info]]
+    second constraint -> []
+
+check=standard/Deployment/spec.template.spec.containers(my-app).image kind=standard condition=RegEX {regex: ^nginx:.*} result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].image -> [my-app-deployment=[nginx:1.24.0]]
+    second constraint -> [^nginx:.*]
+
+check=standard/Deployment/spec.template.spec.containers(my-app).imagePullPolicy kind=standard condition=Equal IfNotPresent result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].imagePullPolicy -> [my-app-deployment=[IfNotPresent]]
+    second constraint -> [IfNotPresent]
+
+check=standard/Deployment/spec.template.spec.containers(my-app).securityContext.allowPrivilegeEscalation kind=standard condition=Equal false result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].securityContext.allowPrivilegeEscalation -> [my-app-deployment=[false]]
+    second constraint -> [false]
+
+check=standard/Deployment/spec.template.spec.containers(my-app).securityContext.runAsNonRoot kind=standard condition=Equal true result=PASS
+    first  Deployment:$.spec.template.spec.containers[?(@.name=='my-app')].securityContext.runAsNonRoot -> [my-app-deployment=[true]]
+    second constraint -> [true]
+
+check=standard/EveryRouteTargetPortIsAServicePortName kind=relation condition=Subset result=PASS
+    first  Route:$.spec.port.targetPort -> [http]
+    second Service:$.spec.ports[*].name -> [health, http]
+    sources from (1 manifest(s) of Route):
+              Route/my-app-route -> [http]
+            to (1 manifest(s) of Service):
+              Service/my-app-service -> [health, http]
+
+check=standard/EveryRouteTargetsAService kind=relation condition=Subset result=PASS
+    first  Route:$.spec.to.name -> [my-app-service]
+    second Service:$.metadata.name -> [my-app-service]
+    sources from (1 manifest(s) of Route):
+              Route/my-app-route -> [my-app-service]
+            to (1 manifest(s) of Service):
+              Service/my-app-service -> [my-app-service]
+
+check=standard/HealthEndpointHasAServiceEntry kind=relation condition=Subset result=PASS
+    first  ConfigMap:$.data['config.yaml'] > $.extensions.health_check.endpoint -> [8081]
+    second Service:$.spec.ports[*].port -> [8080, 8081]
+    sources from (1 manifest(s) of ConfigMap):
+              ConfigMap/my-app-config -> [8081]
+            to (1 manifest(s) of Service):
+              Service/my-app-service -> [8080, 8081]
+
+check=standard/HealthEndpointPortIsAContainerPort kind=relation condition=Subset result=PASS
+    first  ConfigMap:$.data['config.yaml'] > $.extensions.health_check.endpoint -> [8081]
+    second Deployment|StatefulSet|DaemonSet|ReplicaSet|Job|CronJob|Rollout:$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    sources from (1 manifest(s) of ConfigMap):
+              ConfigMap/my-app-config -> [8081]
+            to (1 manifest(s) of Deployment/StatefulSet/DaemonSet/ReplicaSet/Job/CronJob/Rollout):
+              Deployment/my-app-deployment -> [8080, 8081]
+
+check=standard/ProbePortsAreContainerPorts kind=relation condition=Subset result=PASS
+    first  Deployment|StatefulSet|DaemonSet|ReplicaSet|Job|CronJob|Rollout:$.spec.template.spec.containers[*].livenessProbe.httpGet.port + $.spec.template.spec.containers[*].readinessProbe.httpGet.port -> [8081]
+    second Deployment|StatefulSet|DaemonSet|ReplicaSet|Job|CronJob|Rollout:$.spec.template.spec.containers[*].ports[*].containerPort -> [8080, 8081]
+    sources from (1 manifest(s) of Deployment/StatefulSet/DaemonSet/ReplicaSet/Job/CronJob/Rollout):
+              Deployment/my-app-deployment -> [8081, 8081]
+            to (1 manifest(s) of Deployment/StatefulSet/DaemonSet/ReplicaSet/Job/CronJob/Rollout):
+              Deployment/my-app-deployment -> [8080, 8081]
+
+check=standard/ServicePortsResolveToContainerPorts kind=relation condition=Subset result=PASS
+    first  Service:$.spec.ports[*].targetPort -> [health, http]
+    second Deployment|StatefulSet|DaemonSet|ReplicaSet|Job|CronJob|Rollout:$.spec.template.spec.containers[*].ports[*].name -> [health, http]
+    sources from (1 manifest(s) of Service):
+              Service/my-app-service -> [health, http]
+            to (1 manifest(s) of Deployment/StatefulSet/DaemonSet/ReplicaSet/Job/CronJob/Rollout):
+              Deployment/my-app-deployment -> [health, http]
+
+======================================================================
+245 checks audited: 238 passed, 7 failed, 0 skipped
+======================================================================

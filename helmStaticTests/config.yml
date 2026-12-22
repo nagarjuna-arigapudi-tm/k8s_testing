@@ -1,0 +1,254 @@
+# config.yml - CONFIGURATION ONLY. No test lives here; tests are in tests.yml
+# and only there. This file declares how the chart renders and the names that
+# tests.yml refers to: manifest aliases, path parameters, values files, render
+# variants.
+#
+# ===========================================================================
+# WHICH CHART THIS RUN VALIDATES.  <-- change this to point at your chart
+# ===========================================================================
+#
+# A relative path resolves against this directory. Overrides for one run:
+#
+#   HELM_TEST_CHART=../other-chart go test -count=1
+#   ./RUN_TESTS.sh --chart ../other-chart
+#
+# Every run prints the chart it actually rendered. Check that line first when a
+# result looks wrong: this kit ships a sample chart, so a misconfigured run can
+# otherwise report a confident, entirely irrelevant result.
+chartPath: ../my-app-chart
+
+# The name helm renders under. The manifest names below and the policy files'
+# {{ .Release.Name }} are matched against objects rendered under this name.
+releaseName: my-app
+
+# platform: openshift (default) or kubernetes. A test that declares `platform:`
+# runs only on that platform and is SKIPPED on the other. HELM_TEST_PLATFORM
+# overrides this so a CI matrix can run both without editing the file.
+platform: openshift
+
+# logLevel: silent | error | warn (default) | info | debug.
+# HELM_TEST_LOG_LEVEL overrides it. logFile sends it to a file instead of
+# stderr (HELM_TEST_LOG_FILE overrides).
+logLevel: warn
+# logFile: helm-tests.log
+
+# audit: record what EVERY check actually compared - one entry per check with
+# the resolved locations and values. HELM_TEST_AUDIT overrides; the trail goes
+# to auditFile (default audit.log here; HELM_TEST_AUDIT_FILE overrides).
+audit: true
+# auditFile: audit.log
+
+# only: a WHITELIST - when non-empty, nothing runs unless it matches (trailing
+# "*" is a prefix wildcard). disabled: is checked first and wins.
+only: []
+
+# disabled: turn individual checks off by name. THIS IS WHERE A CHECK THAT DOES
+# NOT APPLY TO YOUR CHART GOES - the kit ships more checks than any one chart
+# needs. Disable it, do not rewrite it: a check narrowed until it passes on one
+# chart stops being a reusable statement of policy.
+disabled: []
+
+# ---------------------------------------------------------------------------
+# manifests: the ALIASES tests.yml uses to name ONE rendered object. An alias
+# pins BOTH the kind and the metadata.name, so a chart that renders two
+# Deployments tells them apart by number - deployment1, deployment2 - and a
+# test never carries a filter of its own. Add deployment3 the day the chart
+# grows a third.
+manifests:
+  deployment1:    {kind: Deployment,     name: my-app-deployment}   # primary app
+  deployment2:    {kind: Deployment,     name: my-app-worker}       # auxiliary worker
+  statefulset1:   {kind: StatefulSet,    name: my-app-statefulset}  # primary as StatefulSet
+  statefulset2:   {kind: StatefulSet,    name: my-app-cache}        # cache tier
+  daemonset1:     {kind: DaemonSet,      name: my-app-daemonset}    # primary as DaemonSet
+  daemonset2:     {kind: DaemonSet,      name: my-app-agent}        # node agent
+  service1:       {kind: Service,        name: my-app-service}      # main Service
+  service2:       {kind: Service,        name: my-app-metrics}      # metrics Service
+  configmap1:     {kind: ConfigMap,      name: my-app-config}
+  route1:         {kind: Route,          name: my-app-route}
+  serviceaccount1: {kind: ServiceAccount, name: my-app-sa}
+  role1:          {kind: Role,           name: my-app-role}
+  rolebinding1:   {kind: RoleBinding,    name: my-app-rolebinding}
+
+# ---------------------------------------------------------------------------
+# pathParams: named JSONPath fragments, referenced from tests.yml as ${name}.
+#
+# Every name is SPECIFIC - a kind prefix per parameter, never a generic
+# parameter shared across kinds:
+#
+#   Dp_  Deployment      Ss_  StatefulSet     Ds_  DaemonSet
+#   Cm_  ConfigMap
+#
+# Three kinds sharing a value today is a fact about these charts, not a reason
+# to merge the parameters: when a kind's path moves (a CronJob-style kind nests
+# its pod spec under jobTemplate), only its own parameter changes and only its
+# own tests follow.
+pathParams:
+  Dp_podSpecPath:   $.spec.template.spec              # Deployment pod spec
+  Dp_podLabelsPath: $.spec.template.metadata.labels   # Deployment pod labels
+  Dp_replicasPath:  $.spec.replicas                   # Deployment replicas
+  Ss_podSpecPath:   $.spec.template.spec              # StatefulSet pod spec
+  Ss_podLabelsPath: $.spec.template.metadata.labels   # StatefulSet pod labels
+  Ss_replicasPath:  $.spec.replicas                   # StatefulSet replicas
+  Ds_podSpecPath:   $.spec.template.spec              # DaemonSet pod spec
+  Ds_podLabelsPath: $.spec.template.metadata.labels   # DaemonSet pod labels
+  # No Ds_replicasPath: a DaemonSet runs one pod per node and has no replicas
+  # field. Not declaring it is what keeps the replica tests a statement about
+  # Kubernetes rather than a way to hide a failure - there are simply no
+  # Ds_ replica tests.
+  Cm_configPath: $.data['config.yaml']                # embedded collector config
+
+# ---------------------------------------------------------------------------
+# valuesFiles: every values-file location, NAMED. This is the ONLY place such a
+# path may be written - renders below and tests.yml reference the NAME, so
+# relocating a file is a one-line change here and nowhere else.
+#
+# Each location names exactly one place (no search path):
+#   <relative>     this kit directory
+#   <absolute>     exactly that
+#   chart:<path>   under the chart root - follows HELM_TEST_CHART relocation
+valuesFiles:
+  haOverlay:     chart:ci/values-ha.yaml
+  regionOverlay: chart:ci/values-region.yaml
+
+# ---------------------------------------------------------------------------
+# renders: named render variants. A test the base render cannot answer selects
+# one or more with `render: [name, ...]`; later entries win where they overlap,
+# and their values files apply after earlier ones (helm's own last-wins rule).
+# Tests sharing a variant share one cached `helm template` call.
+#
+# The base render (no `render:` on the test) uses the `set:` block below.
+renders:
+  # The chart picks its primary object with `workload.kind` (a value OF THE
+  # CHART, not of this suite); the base render pins it to Deployment, and these
+  # two re-point it so the Ss_/Ds_ tests have their object rendered.
+  ssPrimary:
+    overrides: {workload.kind: StatefulSet}
+  dsPrimary:
+    overrides: {workload.kind: DaemonSet}
+
+  # Renders the auxiliary workloads (worker Deployment, cache StatefulSet,
+  # agent DaemonSet) alongside the primary.
+  allWorkloads:
+    overrides: {extraWorkloads.enabled: "true"}
+
+  # Renders the optional metrics Service (service2) alongside the main one.
+  metricsOn:
+    overrides: {metricsService.enabled: "true"}
+
+  # Registry variants for the image-registry tests.
+  devRegistry:
+    overrides: {image.registry: dev-registry.example.com/otel}
+  prodRegistry:
+    overrides: {image.registry: gcr.io/prod-project/otel}
+
+  # Renames the app port, for the port-name-is-configurable test.
+  grpcPortName:
+    overrides: {service.appPortName: grpc}
+
+  # Values-file renders: the named files are authoritative (valuesFilesOnly
+  # drops the base `set:`, keeping only alwaysSet keys), so the tests judge the
+  # real files rather than a --set that outranks them.
+  haValues:
+    valuesFiles: [haOverlay]
+    valuesFilesOnly: true
+  haRegionValues:
+    valuesFiles: [haOverlay, regionOverlay]   # regionOverlay wins ties
+    valuesFilesOnly: true
+
+# ---------------------------------------------------------------------------
+# kindGroups: named sets of manifest kinds that a `relations:` block in
+# standards.yaml / guardrails.yaml references as "@name", so the list of
+# pod-carrying kinds is declared ONCE.
+#
+# CronJob is in the group, and the relations that reach into pod internals
+# carry BOTH path spellings for it - see standards.yaml. A path that matches
+# nothing on a kind contributes nothing AND IS NOT AN ERROR, so adding a kind
+# with another pod-spec location means adding its path spelling to those
+# relations in the same commit.
+kindGroups:
+  workloads: [Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob, Rollout]
+
+# keyValueLists: manifest fields that are LISTS of {name, value} objects but
+# may be written as a MAP in standards.yaml / guardrails.yaml. Default: [env].
+# keyValueLists:
+#   - env
+
+# FIXTURE WIRING - the exclusions below name my-app-chart's own resources.
+standardsExclude:
+  Deployment:
+    # The auxiliary worker Deployment is not the primary app; keyed container
+    # conventions (the release name) do not apply to it.
+    - path: $.metadata.name
+      value: my-app-worker
+
+guardrailsExclude:
+  Deployment:
+    - path: $.metadata.name
+      value: my-app-worker
+    # Example element-level exclusion: ignore a specific sidecar container's
+    # values instead of the whole Deployment (uncomment to use).
+    # - path: $.spec.template.spec.containers[*].name
+    #   value: istio-proxy
+
+# ---------------------------------------------------------------------------
+# alwaysSet: `set` keys that survive a render's valuesFilesOnly. A key that
+# SELECTS WHAT RENDERS is harness wiring, not a value under test - dropping it
+# renders a different object and every check then looks for something that is
+# not there.
+alwaysSet:
+  - workload.kind
+
+# FIXTURE WIRING - REPLACE FOR YOUR CHART. These 45 keys are my-app-chart's
+# values, pinned so the sample renders identically every time. None of them
+# transfer.
+#
+# set: the --set block for the base render. Pinned so a run is deterministic
+# rather than at the mercy of the chart's own defaults. --set beats every -f,
+# which is why renders declare valuesFilesOnly when a values file must speak
+# for itself.
+set:
+  collector.debugVerbosity: "normal"
+  collector.health.path: "/"
+  collector.health.port: "8081"
+  collector.logLevel: "info"
+  collector.receiverHttpPort: "8080"
+  configMap.APP_ENV: "production"
+  configMap.APP_NAME: "my-app"
+  configMap.LOG_LEVEL: "info"
+  env.GOOGLE_APPLICATION_CREDENTIALS: "/var/secrets/google/key.json"
+  extraWorkloads.enabled: "false"
+  image.pullPolicy: "IfNotPresent"
+  image.registry: ""
+  image.repository: "nginx"
+  image.tag: "1.24.0"
+  livenessProbe.httpGet.path: "/"
+  livenessProbe.httpGet.port: "8081"
+  livenessProbe.initialDelaySeconds: "30"
+  livenessProbe.periodSeconds: "10"
+  metricsService.enabled: "false"
+  metricsService.port: "9090"
+  openshift.enabled: "true"
+  openshift.route.enabled: "true"
+  openshift.route.host: "my-app.example.com"
+  rbac.create: "true"
+  readinessProbe.httpGet.path: "/"
+  readinessProbe.httpGet.port: "8081"
+  readinessProbe.initialDelaySeconds: "5"
+  readinessProbe.periodSeconds: "5"
+  replicaCount: "2"
+  resources.limits.cpu: "500m"
+  resources.limits.memory: "512Mi"
+  resources.requests.cpu: "250m"
+  resources.requests.memory: "256Mi"
+  securityContext.allowPrivilegeEscalation: "false"
+  securityContext.fsGroup: "2000"
+  securityContext.readOnlyRootFilesystem: "false"
+  securityContext.runAsNonRoot: "true"
+  securityContext.runAsUser: "1000"
+  service.appPort: "8080"
+  service.appPortName: "http"
+  service.healthPort: "8081"
+  service.healthPortName: "health"
+  serviceAccount.create: "true"
+  serviceAccount.name: "my-app-sa"
+  workload.kind: "Deployment"

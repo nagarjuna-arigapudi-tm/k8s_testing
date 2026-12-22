@@ -1,0 +1,4 @@
+# base HA profile
+replicaCount: 5
+metricsService:
+  enabled: true

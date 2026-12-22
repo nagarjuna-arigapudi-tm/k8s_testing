@@ -1,0 +1,2280 @@
+# tests.yml - TESTS ONLY. Edit freely; no Go code, no recompile.
+#
+# Two test types:
+#   value : ONE location in the rendered chart compared against a value
+#           supplied in the BaseLineValues section below
+#           (first = the chart location, second = baseline.<key>)
+#   cross : TWO locations in the rendered chart that must relate - possibly in
+#           different manifest kinds (a Route against a Service, say)
+#
+# BaseLineValues is the single place every supplied value lives. Keys are
+# either json-path-shaped (deployment1.spec.replicas - the key IS the path it
+# represents, with the manifest alias first) or SHORTCUTS (appContainerPort)
+# whose represented path is stated in the "# =" comment beside them. Both are
+# referenced from tests the same way: second: baseline.<key>.
+#
+# Manifest aliases (deployment1, deployment2, service1, ...) and the
+# ${Dp_podSpecPath}-style path parameters are declared in config.yml - the
+# aliases pin kind AND metadata.name, the parameters pin the kind-specific
+# JSONPath fragments. Nothing generic: a Deployment test uses Dp_* parameters,
+# a StatefulSet test Ss_*, a DaemonSet test Ds_*.
+#
+# Per-kind copies of a test carry the same notation as the parameters:
+# Dp_ContainerImage / Ss_ContainerImage / Ds_ContainerImage.
+#
+# `render: [name, ...]` selects named render variants from config.yml for a
+# test the base render cannot answer. There is NO path and NO helm input
+# anywhere in this file.
+#
+# This file is plain YAML - no template expansion.
+
+BaseLineValues:
+  deployment1.metadata.name: 'my-app-deployment'
+  statefulset1.metadata.name: 'my-app-statefulset'
+  daemonset1.metadata.name: 'my-app-daemonset'
+  # = deployment1.metadata.name
+  # = statefulset1.metadata.name
+  # = daemonset1.metadata.name
+  workloadNameIsDNSSubdomain: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+  # = deployment1.spec.replicas
+  # = statefulset1.spec.replicas
+  workloadReplicas: '2'
+  # = deployment1.spec.replicas
+  # = statefulset1.spec.replicas
+  workloadReplicasInRange: ['1', '7']
+  # = deployment1.metadata.labels.app
+  # = statefulset1.metadata.labels.app
+  # = daemonset1.metadata.labels.app
+  workloadLabels: 'my-app'
+  # = deployment1.metadata.labels.version
+  # = statefulset1.metadata.labels.version
+  # = daemonset1.metadata.labels.version
+  workloadVersionLabel: '2.0.0'
+  # = deployment1.spec.template.spec.containers.image
+  # = statefulset1.spec.template.spec.containers.image
+  # = daemonset1.spec.template.spec.containers.image
+  containerImage: 'nginx:1.24.0'
+  # = deployment1.spec.template.spec.containers.image
+  # = statefulset1.spec.template.spec.containers.image
+  # = daemonset1.spec.template.spec.containers.image
+  containerImageTagIsPinned: ':latest'
+  # = deployment1.spec.template.spec.containers.imagePullPolicy
+  # = statefulset1.spec.template.spec.containers.imagePullPolicy
+  # = daemonset1.spec.template.spec.containers.imagePullPolicy
+  containerImagePullPolicy: 'IfNotPresent'
+  # = deployment1.spec.template.spec.containers.ports.containerPort
+  # = statefulset1.spec.template.spec.containers.ports.containerPort
+  # = daemonset1.spec.template.spec.containers.ports.containerPort
+  containerPortNumbers: ['8080', '8081']
+  # = deployment1.spec.template.spec.containers.ports.name
+  # = statefulset1.spec.template.spec.containers.ports.name
+  # = daemonset1.spec.template.spec.containers.ports.name
+  containerPortNames: ['http', 'health']
+  # = deployment1.spec.template.spec.containers.livenessProbe.initialDelaySeconds
+  # = statefulset1.spec.template.spec.containers.livenessProbe.initialDelaySeconds
+  # = daemonset1.spec.template.spec.containers.livenessProbe.initialDelaySeconds
+  livenessInitialDelayIsSane: ['0', '300']
+  # = deployment1.spec.template.spec.containers.livenessProbe.periodSeconds
+  # = statefulset1.spec.template.spec.containers.livenessProbe.periodSeconds
+  # = daemonset1.spec.template.spec.containers.livenessProbe.periodSeconds
+  livenessPeriodIsSane: ['1', '300']
+  # = deployment1.spec.template.spec.containers.readinessProbe.initialDelaySeconds
+  # = statefulset1.spec.template.spec.containers.readinessProbe.initialDelaySeconds
+  # = daemonset1.spec.template.spec.containers.readinessProbe.initialDelaySeconds
+  readinessInitialDelayIsSane: ['0', '300']
+  # = deployment1.spec.template.spec.containers.readinessProbe.periodSeconds
+  # = statefulset1.spec.template.spec.containers.readinessProbe.periodSeconds
+  # = daemonset1.spec.template.spec.containers.readinessProbe.periodSeconds
+  readinessPeriodIsSane: ['1', '300']
+  # = deployment1.spec.template.spec.containers.resources.requests.cpu
+  # = statefulset1.spec.template.spec.containers.resources.requests.cpu
+  # = daemonset1.spec.template.spec.containers.resources.requests.cpu
+  cpuRequest: '250m'
+  # = deployment1.spec.template.spec.containers.resources.requests.cpu
+  # = statefulset1.spec.template.spec.containers.resources.requests.cpu
+  # = daemonset1.spec.template.spec.containers.resources.requests.cpu
+  cpuRequestInRange: ['100m', '1000m']
+  # = deployment1.spec.template.spec.containers.resources.limits.cpu
+  # = statefulset1.spec.template.spec.containers.resources.limits.cpu
+  # = daemonset1.spec.template.spec.containers.resources.limits.cpu
+  cpuLimit: '500m'
+  # = deployment1.spec.template.spec.containers.resources.requests.memory
+  # = statefulset1.spec.template.spec.containers.resources.requests.memory
+  # = daemonset1.spec.template.spec.containers.resources.requests.memory
+  memoryRequest: '256Mi'
+  # = deployment1.spec.template.spec.containers.resources.limits.memory
+  # = statefulset1.spec.template.spec.containers.resources.limits.memory
+  # = daemonset1.spec.template.spec.containers.resources.limits.memory
+  memoryLimit: '512Mi'
+  # = deployment1.spec.template.spec.securityContext.runAsUser
+  # = statefulset1.spec.template.spec.securityContext.runAsUser
+  # = daemonset1.spec.template.spec.securityContext.runAsUser
+  podRunAsUser: '1000'
+  # = deployment1.spec.template.spec.securityContext.runAsNonRoot
+  # = statefulset1.spec.template.spec.securityContext.runAsNonRoot
+  # = daemonset1.spec.template.spec.securityContext.runAsNonRoot
+  podRunAsNonRoot: 'true'
+  # = deployment1.spec.template.spec.securityContext.fsGroup
+  # = statefulset1.spec.template.spec.securityContext.fsGroup
+  # = daemonset1.spec.template.spec.securityContext.fsGroup
+  podFSGroup: '2000'
+  # = deployment1.spec.template.spec.containers.securityContext.runAsNonRoot
+  # = statefulset1.spec.template.spec.containers.securityContext.runAsNonRoot
+  # = daemonset1.spec.template.spec.containers.securityContext.runAsNonRoot
+  containerRunAsNonRoot: 'true'
+  # = deployment1.spec.template.spec.containers.securityContext.allowPrivilegeEscalation
+  # = statefulset1.spec.template.spec.containers.securityContext.allowPrivilegeEscalation
+  # = daemonset1.spec.template.spec.containers.securityContext.allowPrivilegeEscalation
+  containerAllowPrivilegeEscalation: 'false'
+  # = deployment1.spec.template.spec.containers.env.name
+  # = statefulset1.spec.template.spec.containers.env.name
+  # = daemonset1.spec.template.spec.containers.env.name
+  envVarNamesAreConventional: '^[A-Z][A-Z0-9_]*$'
+  # = deployment1.spec.template.spec.volumes.name
+  # = statefulset1.spec.template.spec.volumes.name
+  # = daemonset1.spec.template.spec.volumes.name
+  volumeNamesFollowPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+  # = deployment1.spec.template.spec.containers.volumeMounts.mountPath
+  # = statefulset1.spec.template.spec.containers.volumeMounts.mountPath
+  # = daemonset1.spec.template.spec.containers.volumeMounts.mountPath
+  mountPathsAreAbsolute: '^/'
+  # = service1.metadata.name
+  serviceName: 'my-app-service'
+  # = service1.spec.type
+  serviceType: 'ClusterIP'
+  # = service2.spec.ports.port
+  metricsServicePort: '9090'
+  # = service1.spec.ports.http.port
+  mainServiceStillSelectable: '8080'
+  # = deployment1.spec.replicas
+  # = statefulset1.spec.replicas
+  valuesFilesDriveReplicaCount: '6'
+  # = service2.spec.ports.port
+  valuesFileEnablesMetricsService: '9090'
+  # = statefulset2.spec.replicas
+  cacheStatefulSetReplicas: '2'
+  # = deployment1.spec.selector.matchLabels.app
+  # = statefulset1.spec.selector.matchLabels.app
+  # = daemonset1.spec.selector.matchLabels.app
+  primaryWorkloadDisambiguated: 'my-app'
+  # = deployment2.spec.replicas
+  workerDeploymentReplicasDisambiguated: '3'
+  # = service1.spec.ports.port
+  servicePortNumbers: ['8080', '8081']
+  # = service1.spec.ports.name
+  servicePortNames: ['http', 'health']
+  # = configmap1.metadata.name
+  configMapName: 'my-app-config'
+  # = configmap1.data.config.yaml.receivers.otlp.protocols.http.endpoint
+  collectorReceiverPort: '8080'
+  # = configmap1.data.config.yaml.extensions.health_check.endpoint
+  collectorHealthPort: '8081'
+  # = configmap1.data.config.yaml.extensions.health_check.path
+  collectorHealthPath: '/'
+  # = configmap1.data.config.yaml.service.telemetry.logs.level
+  collectorLogLevelNotTooVerbose: ['debug', 'trace']
+  # = configmap1.data.config.yaml.service.pipelines.*.processors.0
+  pipelinesStartWithRequiredProcessor: 'memory_limiter'
+  # = serviceaccount1.metadata.name
+  serviceAccountName: 'my-app-sa'
+  # = serviceaccount1.metadata.name
+  serviceAccountNameIsDNSSubdomain: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+  # = role1.metadata.name
+  roleName: 'my-app-role'
+  # = rolebinding1.metadata.name
+  roleBindingName: 'my-app-rolebinding'
+  # = role1.rules.verbs
+  roleVerbsAreValid: ['*', 'create', 'delete', 'get', 'list', 'watch', 'update', 'patch']
+  # = rolebinding1.roleRef.kind
+  roleBindingRoleRefKind: 'Role'
+  # = rolebinding1.roleRef.apiGroup
+  roleBindingRoleRefAPIGroup: 'rbac.authorization.k8s.io'
+  # = rolebinding1.subjects.kind
+  roleBindingSubjectKind: 'ServiceAccount'
+  # = route1.metadata.name
+  routeName: 'my-app-route'
+  # = route1.metadata.name
+  routeNameIsDNSSubdomain: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+  # = route1.apiVersion
+  routeAPIVersion: 'route.openshift.io/v1'
+  # = route1.spec.host
+  routeHost: 'my-app.example.com'
+  # = route1.metadata.namespace
+  routeNamespace: 'default'
+  # = rolebinding1.subjects.namespace
+  roleBindingSubjectNamespace: 'default'
+  # = route1.spec.to.kind
+  routeTargetKind: 'Service'
+  # = deployment1.spec.template.spec.containers.image
+  # = statefulset1.spec.template.spec.containers.image
+  # = daemonset1.spec.template.spec.containers.image
+  containerImageRegistry_dev: 'dev-registry.example.com/otel/nginx:1.24.0'
+  # = deployment1.spec.template.spec.containers.image
+  # = statefulset1.spec.template.spec.containers.image
+  # = daemonset1.spec.template.spec.containers.image
+  containerImageRegistry_prod: 'gcr.io/prod-project/otel/nginx:1.24.0'
+  # = service1.spec.ports.name
+  serviceAppPortNameIsConfigurable: ['grpc', 'health']
+  # = deployment1.spec.template.spec.containers.env.GOOGLE_APPLICATION_CREDENTIALS.value
+  # = statefulset1.spec.template.spec.containers.env.GOOGLE_APPLICATION_CREDENTIALS.value
+  # = daemonset1.spec.template.spec.containers.env.GOOGLE_APPLICATION_CREDENTIALS.value
+  credentialsEnvValue: '/var/secrets/google/key.json'
+  # = configmap1.data.APP_ENV
+  configMapData_APP_ENV: 'production'
+  # = configmap1.data.LOG_LEVEL
+  configMapData_LOG_LEVEL: 'info'
+  # = configmap1.data.APP_NAME
+  configMapData_APP_NAME: 'my-app'
+  # = configmap1.data.config.yaml.service.pipelines.traces.processors
+  collectorPipelineProcessors_traces: ['memory_limiter', 'batch']
+  # = configmap1.data.config.yaml.service.pipelines.metrics.processors
+  collectorPipelineProcessors_metrics: ['memory_limiter', 'batch']
+  # = configmap1.data.config.yaml.service.pipelines.logs.processors
+  collectorPipelineProcessors_logs: ['memory_limiter', 'batch']
+  # = role1.rules.0.resources
+  roleRuleResources_0: 'configmaps'
+  # = role1.rules.0.verbs
+  roleRuleVerbs_0: ['get', 'list']
+
+tests:
+  - name: RouteTargetsRenderedService
+    type: cross
+    condition: Equal
+    platform: openshift
+    description: the Route's target service name must be the Service the chart renders
+    first:
+      manifest: route1
+      path: '$.spec.to.name'
+    second:
+      manifest: service1
+      path: '$.metadata.name'
+  - name: RouteTargetPortIsAServicePortName
+    type: cross
+    condition: Subset
+    platform: openshift
+    description: the Route's targetPort must name a port the Service actually exposes
+    first:
+      manifest: route1
+      path: '$.spec.port.targetPort'
+    second:
+      manifest: service1
+      path: '$.spec.ports[*].name'
+  - name: Dp_ServiceTargetPortsResolveToContainerPorts
+    type: cross
+    condition: Subset
+    description: every Service targetPort must name a container port on the pod
+    first:
+      manifest: service1
+      path: '$.spec.ports[*].targetPort'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].name'
+  - name: Ss_ServiceTargetPortsResolveToContainerPorts
+    type: cross
+    condition: Subset
+    description: every Service targetPort must name a container port on the pod
+    render: [ssPrimary]
+    first:
+      manifest: service1
+      path: '$.spec.ports[*].targetPort'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].name'
+  - name: Ds_ServiceTargetPortsResolveToContainerPorts
+    type: cross
+    condition: Subset
+    description: every Service targetPort must name a container port on the pod
+    render: [dsPrimary]
+    first:
+      manifest: service1
+      path: '$.spec.ports[*].targetPort'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].name'
+  - name: Dp_ServiceSelectorMatchesPodLabels
+    type: cross
+    condition: Equal
+    description: the Service selector must match the pod template labels or it selects nothing
+    first:
+      manifest: service1
+      path: '$.spec.selector.app'
+    second:
+      manifest: deployment1
+      path: '${Dp_podLabelsPath}.app'
+  - name: Ss_ServiceSelectorMatchesPodLabels
+    type: cross
+    condition: Equal
+    description: the Service selector must match the pod template labels or it selects nothing
+    render: [ssPrimary]
+    first:
+      manifest: service1
+      path: '$.spec.selector.app'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podLabelsPath}.app'
+  - name: Ds_ServiceSelectorMatchesPodLabels
+    type: cross
+    condition: Equal
+    description: the Service selector must match the pod template labels or it selects nothing
+    render: [dsPrimary]
+    first:
+      manifest: service1
+      path: '$.spec.selector.app'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podLabelsPath}.app'
+  - name: MetricsAndMainServiceShareSelector
+    type: cross
+    condition: Equal
+    description: the metrics Service and the main Service must select the same pods
+    render: [metricsOn]
+    first:
+      manifest: service2
+      path: '$.spec.selector.app'
+    second:
+      manifest: service1
+      path: '$.spec.selector.app'
+  - name: Dp_MetricsServiceSelectorMatchesPods
+    type: cross
+    condition: Equal
+    description: the metrics Service selector must match the workload's pod labels
+    render: [metricsOn]
+    first:
+      manifest: service2
+      path: '$.spec.selector.app'
+    second:
+      manifest: deployment1
+      path: '${Dp_podLabelsPath}.app'
+  - name: Ss_MetricsServiceSelectorMatchesPods
+    type: cross
+    condition: Equal
+    description: the metrics Service selector must match the workload's pod labels
+    render: [ssPrimary, metricsOn]
+    first:
+      manifest: service2
+      path: '$.spec.selector.app'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podLabelsPath}.app'
+  - name: Ds_MetricsServiceSelectorMatchesPods
+    type: cross
+    condition: Equal
+    description: the metrics Service selector must match the workload's pod labels
+    render: [dsPrimary, metricsOn]
+    first:
+      manifest: service2
+      path: '$.spec.selector.app'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podLabelsPath}.app'
+  - name: WorkerDeploymentSelectorMatchesPods
+    type: cross
+    condition: Equal
+    description: the worker Deployment (one of two) must select its own pods
+    render: [allWorkloads]
+    first:
+      manifest: deployment2
+      path: '$.spec.selector.matchLabels.app'
+    second:
+      manifest: deployment2
+      path: '${Dp_podLabelsPath}.app'
+  - name: Dp_DeploymentSelectorMatchesPodLabels
+    type: cross
+    condition: Equal
+    description: the Deployment selector must match its own pod template labels
+    first:
+      manifest: deployment1
+      path: '$.spec.selector.matchLabels.app'
+    second:
+      manifest: deployment1
+      path: '${Dp_podLabelsPath}.app'
+  - name: Ss_DeploymentSelectorMatchesPodLabels
+    type: cross
+    condition: Equal
+    description: the Deployment selector must match its own pod template labels
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '$.spec.selector.matchLabels.app'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podLabelsPath}.app'
+  - name: Ds_DeploymentSelectorMatchesPodLabels
+    type: cross
+    condition: Equal
+    description: the Deployment selector must match its own pod template labels
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '$.spec.selector.matchLabels.app'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podLabelsPath}.app'
+  - name: ServiceHealthPortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the Service health port must be the port the collector health_check extension listens on
+    first:
+      manifest: service1
+      path: '$.spec.ports[?(@.name==''health'')].port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: ServiceAppPortMatchesCollectorReceiverPort
+    type: cross
+    condition: Equal
+    description: the Service app port must be the port the collector OTLP receiver listens on
+    first:
+      manifest: service1
+      path: '$.spec.ports[?(@.name==''http'')].port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.receivers.otlp.protocols.http.endpoint'
+      extract: portFromEndpoint
+  - name: Dp_CollectorReceiverPortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the collector's OTLP receiver port must be declared as a container port
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.receivers.otlp.protocols.http.endpoint'
+      extract: portFromEndpoint
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ss_CollectorReceiverPortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the collector's OTLP receiver port must be declared as a container port
+    render: [ssPrimary]
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.receivers.otlp.protocols.http.endpoint'
+      extract: portFromEndpoint
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ds_CollectorReceiverPortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the collector's OTLP receiver port must be declared as a container port
+    render: [dsPrimary]
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.receivers.otlp.protocols.http.endpoint'
+      extract: portFromEndpoint
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Dp_CollectorHealthPortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the collector's health_check port must be declared as a container port
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ss_CollectorHealthPortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the collector's health_check port must be declared as a container port
+    render: [ssPrimary]
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ds_CollectorHealthPortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the collector's health_check port must be declared as a container port
+    render: [dsPrimary]
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Dp_LivenessProbePortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check port
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].livenessProbe.httpGet.port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: Ss_LivenessProbePortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check port
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].livenessProbe.httpGet.port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: Ds_LivenessProbePortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check port
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].livenessProbe.httpGet.port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: Dp_LivenessProbePathMatchesCollectorHealthPath
+    type: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check path
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].livenessProbe.httpGet.path'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+  - name: Ss_LivenessProbePathMatchesCollectorHealthPath
+    type: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check path
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].livenessProbe.httpGet.path'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+  - name: Ds_LivenessProbePathMatchesCollectorHealthPath
+    type: cross
+    condition: Equal
+    description: the liveness probe must hit the collector health_check path
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].livenessProbe.httpGet.path'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+  - name: Dp_ReadinessProbePortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check port
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].readinessProbe.httpGet.port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: Ss_ReadinessProbePortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check port
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].readinessProbe.httpGet.port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: Ds_ReadinessProbePortMatchesCollectorHealthPort
+    type: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check port
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].readinessProbe.httpGet.port'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+  - name: Dp_ReadinessProbePathMatchesCollectorHealthPath
+    type: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check path
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].readinessProbe.httpGet.path'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+  - name: Ss_ReadinessProbePathMatchesCollectorHealthPath
+    type: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check path
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].readinessProbe.httpGet.path'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+  - name: Ds_ReadinessProbePathMatchesCollectorHealthPath
+    type: cross
+    condition: Equal
+    description: the readiness probe must hit the collector health_check path
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].readinessProbe.httpGet.path'
+    second:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+  - name: Dp_LivenessProbePortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the liveness probe port must be a declared container port
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].livenessProbe.httpGet.port'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ss_LivenessProbePortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the liveness probe port must be a declared container port
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].livenessProbe.httpGet.port'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ds_LivenessProbePortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the liveness probe port must be a declared container port
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].livenessProbe.httpGet.port'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Dp_ReadinessProbePortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the readiness probe port must be a declared container port
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].readinessProbe.httpGet.port'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ss_ReadinessProbePortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the readiness probe port must be a declared container port
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].readinessProbe.httpGet.port'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ds_ReadinessProbePortIsAContainerPort
+    type: cross
+    condition: Subset
+    description: the readiness probe port must be a declared container port
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].readinessProbe.httpGet.port'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Dp_ConfigMapVolumeReferencesRenderedConfigMap
+    type: cross
+    condition: Equal
+    description: the ConfigMap volume must reference the ConfigMap the chart renders
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.volumes[*].configMap.name'
+    second:
+      manifest: configmap1
+      path: '$.metadata.name'
+  - name: Ss_ConfigMapVolumeReferencesRenderedConfigMap
+    type: cross
+    condition: Equal
+    description: the ConfigMap volume must reference the ConfigMap the chart renders
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.volumes[*].configMap.name'
+    second:
+      manifest: configmap1
+      path: '$.metadata.name'
+  - name: Ds_ConfigMapVolumeReferencesRenderedConfigMap
+    type: cross
+    condition: Equal
+    description: the ConfigMap volume must reference the ConfigMap the chart renders
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.volumes[*].configMap.name'
+    second:
+      manifest: configmap1
+      path: '$.metadata.name'
+  - name: Dp_VolumeMountsResolveToDeclaredVolumes
+    type: cross
+    condition: Subset
+    description: every volumeMount must name a volume the pod declares
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].volumeMounts[*].name'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.volumes[*].name'
+  - name: Ss_VolumeMountsResolveToDeclaredVolumes
+    type: cross
+    condition: Subset
+    description: every volumeMount must name a volume the pod declares
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].volumeMounts[*].name'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.volumes[*].name'
+  - name: Ds_VolumeMountsResolveToDeclaredVolumes
+    type: cross
+    condition: Subset
+    description: every volumeMount must name a volume the pod declares
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].volumeMounts[*].name'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.volumes[*].name'
+  - name: Dp_DeclaredVolumesAreMounted
+    type: cross
+    condition: Subset
+    description: every declared volume must be mounted by a container
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.volumes[*].name'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].volumeMounts[*].name'
+  - name: Ss_DeclaredVolumesAreMounted
+    type: cross
+    condition: Subset
+    description: every declared volume must be mounted by a container
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.volumes[*].name'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].volumeMounts[*].name'
+  - name: Ds_DeclaredVolumesAreMounted
+    type: cross
+    condition: Subset
+    description: every declared volume must be mounted by a container
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.volumes[*].name'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].volumeMounts[*].name'
+  - name: Dp_CPURequestWithinLimit
+    type: cross
+    condition: QuantityAtMost
+    description: the CPU request must not exceed the CPU limit
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.requests.cpu'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.limits.cpu'
+  - name: Ss_CPURequestWithinLimit
+    type: cross
+    condition: QuantityAtMost
+    description: the CPU request must not exceed the CPU limit
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.requests.cpu'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.limits.cpu'
+  - name: Ds_CPURequestWithinLimit
+    type: cross
+    condition: QuantityAtMost
+    description: the CPU request must not exceed the CPU limit
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.requests.cpu'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.limits.cpu'
+  - name: Dp_MemoryRequestWithinLimit
+    type: cross
+    condition: QuantityAtMost
+    description: the memory request must not exceed the memory limit
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.requests.memory'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.limits.memory'
+  - name: Ss_MemoryRequestWithinLimit
+    type: cross
+    condition: QuantityAtMost
+    description: the memory request must not exceed the memory limit
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.requests.memory'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.limits.memory'
+  - name: Ds_MemoryRequestWithinLimit
+    type: cross
+    condition: QuantityAtMost
+    description: the memory request must not exceed the memory limit
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.requests.memory'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.limits.memory'
+  - name: Dp_DeploymentUsesRenderedServiceAccount
+    type: cross
+    condition: Equal
+    description: the pod's serviceAccountName must be the ServiceAccount the chart renders
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.serviceAccountName'
+    second:
+      manifest: serviceaccount1
+      path: '$.metadata.name'
+  - name: Ss_DeploymentUsesRenderedServiceAccount
+    type: cross
+    condition: Equal
+    description: the pod's serviceAccountName must be the ServiceAccount the chart renders
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.serviceAccountName'
+    second:
+      manifest: serviceaccount1
+      path: '$.metadata.name'
+  - name: Ds_DeploymentUsesRenderedServiceAccount
+    type: cross
+    condition: Equal
+    description: the pod's serviceAccountName must be the ServiceAccount the chart renders
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.serviceAccountName'
+    second:
+      manifest: serviceaccount1
+      path: '$.metadata.name'
+  - name: RoleBindingReferencesRenderedRole
+    type: cross
+    condition: Equal
+    description: the RoleBinding roleRef must name the Role the chart renders
+    first:
+      manifest: rolebinding1
+      path: '$.roleRef.name'
+    second:
+      manifest: role1
+      path: '$.metadata.name'
+  - name: RoleBindingSubjectIsRenderedServiceAccount
+    type: cross
+    condition: Equal
+    description: the RoleBinding subject must be the ServiceAccount the chart renders
+    first:
+      manifest: rolebinding1
+      path: '$.subjects[*].name'
+    second:
+      manifest: serviceaccount1
+      path: '$.metadata.name'
+  - name: Dp_CredentialsPathIsMounted
+    type: cross
+    condition: EachUnder
+    description: the credentials file the container points at must live under a mounted path
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[?(@.name==''GOOGLE_APPLICATION_CREDENTIALS'')].value'
+    second:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].volumeMounts[*].mountPath'
+  - name: Ss_CredentialsPathIsMounted
+    type: cross
+    condition: EachUnder
+    description: the credentials file the container points at must live under a mounted path
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[?(@.name==''GOOGLE_APPLICATION_CREDENTIALS'')].value'
+    second:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].volumeMounts[*].mountPath'
+  - name: Ds_CredentialsPathIsMounted
+    type: cross
+    condition: EachUnder
+    description: the credentials file the container points at must live under a mounted path
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[?(@.name==''GOOGLE_APPLICATION_CREDENTIALS'')].value'
+    second:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].volumeMounts[*].mountPath'
+  - name: Dp_ContainerEnvMatchesConfigMapData_APP_ENV
+    type: cross
+    condition: Equal
+    description: container env APP_ENV must carry the same value as ConfigMap data APP_ENV
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[?(@.name==''APP_ENV'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.APP_ENV'
+  - name: Ss_ContainerEnvMatchesConfigMapData_APP_ENV
+    type: cross
+    condition: Equal
+    description: container env APP_ENV must carry the same value as ConfigMap data APP_ENV
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[?(@.name==''APP_ENV'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.APP_ENV'
+  - name: Ds_ContainerEnvMatchesConfigMapData_APP_ENV
+    type: cross
+    condition: Equal
+    description: container env APP_ENV must carry the same value as ConfigMap data APP_ENV
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[?(@.name==''APP_ENV'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.APP_ENV'
+  - name: Dp_ContainerEnvMatchesConfigMapData_LOG_LEVEL
+    type: cross
+    condition: Equal
+    description: container env LOG_LEVEL must carry the same value as ConfigMap data LOG_LEVEL
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[?(@.name==''LOG_LEVEL'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.LOG_LEVEL'
+  - name: Ss_ContainerEnvMatchesConfigMapData_LOG_LEVEL
+    type: cross
+    condition: Equal
+    description: container env LOG_LEVEL must carry the same value as ConfigMap data LOG_LEVEL
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[?(@.name==''LOG_LEVEL'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.LOG_LEVEL'
+  - name: Ds_ContainerEnvMatchesConfigMapData_LOG_LEVEL
+    type: cross
+    condition: Equal
+    description: container env LOG_LEVEL must carry the same value as ConfigMap data LOG_LEVEL
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[?(@.name==''LOG_LEVEL'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.LOG_LEVEL'
+  - name: Dp_ContainerEnvMatchesConfigMapData_APP_NAME
+    type: cross
+    condition: Equal
+    description: container env APP_NAME must carry the same value as ConfigMap data APP_NAME
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[?(@.name==''APP_NAME'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.APP_NAME'
+  - name: Ss_ContainerEnvMatchesConfigMapData_APP_NAME
+    type: cross
+    condition: Equal
+    description: container env APP_NAME must carry the same value as ConfigMap data APP_NAME
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[?(@.name==''APP_NAME'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.APP_NAME'
+  - name: Ds_ContainerEnvMatchesConfigMapData_APP_NAME
+    type: cross
+    condition: Equal
+    description: container env APP_NAME must carry the same value as ConfigMap data APP_NAME
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[?(@.name==''APP_NAME'')].value'
+    second:
+      manifest: configmap1
+      path: '$.data.APP_NAME'
+  - name: Dp_WorkloadName
+    type: value
+    condition: Equal
+    description: the workload must be named after the release and its kind
+    first:
+      manifest: deployment1
+      path: '$.metadata.name'
+    second: baseline.deployment1.metadata.name
+  - name: Ss_WorkloadName
+    type: value
+    condition: Equal
+    description: the workload must be named after the release and its kind
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '$.metadata.name'
+    second: baseline.statefulset1.metadata.name
+  - name: Ds_WorkloadName
+    type: value
+    condition: Equal
+    description: the workload must be named after the release and its kind
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '$.metadata.name'
+    second: baseline.daemonset1.metadata.name
+  - name: Dp_WorkloadNameIsDNSSubdomain
+    type: value
+    condition: RegEX
+    description: the workload name must be a valid DNS subdomain
+    first:
+      manifest: deployment1
+      path: '$.metadata.name'
+    second: baseline.workloadNameIsDNSSubdomain
+  - name: Ss_WorkloadNameIsDNSSubdomain
+    type: value
+    condition: RegEX
+    description: the workload name must be a valid DNS subdomain
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '$.metadata.name'
+    second: baseline.workloadNameIsDNSSubdomain
+  - name: Ds_WorkloadNameIsDNSSubdomain
+    type: value
+    condition: RegEX
+    description: the workload name must be a valid DNS subdomain
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '$.metadata.name'
+    second: baseline.workloadNameIsDNSSubdomain
+  - name: Dp_WorkloadReplicas
+    type: value
+    condition: Equal
+    description: the workload must run the configured number of replicas
+    first:
+      manifest: deployment1
+      path: '${Dp_replicasPath}'
+    second: baseline.workloadReplicas
+  - name: Ss_WorkloadReplicas
+    type: value
+    condition: Equal
+    description: the workload must run the configured number of replicas
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_replicasPath}'
+    second: baseline.workloadReplicas
+  - name: Dp_WorkloadReplicasInRange
+    type: value
+    condition: Range
+    description: the replica count must be within the acceptable band
+    first:
+      manifest: deployment1
+      path: '${Dp_replicasPath}'
+    second: baseline.workloadReplicasInRange
+  - name: Ss_WorkloadReplicasInRange
+    type: value
+    condition: Range
+    description: the replica count must be within the acceptable band
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_replicasPath}'
+    second: baseline.workloadReplicasInRange
+  - name: Dp_WorkloadLabels
+    type: value
+    condition: Equal
+    description: the workload must carry the labels the chart is expected to emit
+    first:
+      manifest: deployment1
+      path: '$.metadata.labels.app'
+    second: baseline.workloadLabels
+  - name: Ss_WorkloadLabels
+    type: value
+    condition: Equal
+    description: the workload must carry the labels the chart is expected to emit
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '$.metadata.labels.app'
+    second: baseline.workloadLabels
+  - name: Ds_WorkloadLabels
+    type: value
+    condition: Equal
+    description: the workload must carry the labels the chart is expected to emit
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '$.metadata.labels.app'
+    second: baseline.workloadLabels
+  - name: Dp_WorkloadVersionLabel
+    type: value
+    condition: Equal
+    description: the workload version label must be the chart appVersion
+    first:
+      manifest: deployment1
+      path: '$.metadata.labels.version'
+    second: baseline.workloadVersionLabel
+  - name: Ss_WorkloadVersionLabel
+    type: value
+    condition: Equal
+    description: the workload version label must be the chart appVersion
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '$.metadata.labels.version'
+    second: baseline.workloadVersionLabel
+  - name: Ds_WorkloadVersionLabel
+    type: value
+    condition: Equal
+    description: the workload version label must be the chart appVersion
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '$.metadata.labels.version'
+    second: baseline.workloadVersionLabel
+  - name: Dp_ContainerImage
+    type: value
+    condition: Equal
+    description: the container must run the configured image
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].image'
+    second: baseline.containerImage
+  - name: Ss_ContainerImage
+    type: value
+    condition: Equal
+    description: the container must run the configured image
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].image'
+    second: baseline.containerImage
+  - name: Ds_ContainerImage
+    type: value
+    condition: Equal
+    description: the container must run the configured image
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].image'
+    second: baseline.containerImage
+  - name: Dp_ContainerImageTagIsPinned
+    type: value
+    condition: NoneHasSuffix
+    description: the image tag must not be a floating tag
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].image'
+    second: baseline.containerImageTagIsPinned
+  - name: Ss_ContainerImageTagIsPinned
+    type: value
+    condition: NoneHasSuffix
+    description: the image tag must not be a floating tag
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].image'
+    second: baseline.containerImageTagIsPinned
+  - name: Ds_ContainerImageTagIsPinned
+    type: value
+    condition: NoneHasSuffix
+    description: the image tag must not be a floating tag
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].image'
+    second: baseline.containerImageTagIsPinned
+  - name: Dp_ContainerImagePullPolicy
+    type: value
+    condition: Equal
+    description: the container must use the configured pull policy
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].imagePullPolicy'
+    second: baseline.containerImagePullPolicy
+  - name: Ss_ContainerImagePullPolicy
+    type: value
+    condition: Equal
+    description: the container must use the configured pull policy
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].imagePullPolicy'
+    second: baseline.containerImagePullPolicy
+  - name: Ds_ContainerImagePullPolicy
+    type: value
+    condition: Equal
+    description: the container must use the configured pull policy
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].imagePullPolicy'
+    second: baseline.containerImagePullPolicy
+  - name: Dp_ContainerPortNumbers
+    type: value
+    condition: Equal
+    description: the container must expose exactly the configured ports
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].containerPort'
+    second: baseline.containerPortNumbers
+  - name: Ss_ContainerPortNumbers
+    type: value
+    condition: Equal
+    description: the container must expose exactly the configured ports
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].containerPort'
+    second: baseline.containerPortNumbers
+  - name: Ds_ContainerPortNumbers
+    type: value
+    condition: Equal
+    description: the container must expose exactly the configured ports
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].containerPort'
+    second: baseline.containerPortNumbers
+  - name: Dp_ContainerPortNames
+    type: value
+    condition: Equal
+    description: the container ports must carry the configured names
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].name'
+    second: baseline.containerPortNames
+  - name: Ss_ContainerPortNames
+    type: value
+    condition: Equal
+    description: the container ports must carry the configured names
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].name'
+    second: baseline.containerPortNames
+  - name: Ds_ContainerPortNames
+    type: value
+    condition: Equal
+    description: the container ports must carry the configured names
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].name'
+    second: baseline.containerPortNames
+  - name: Dp_ContainerPortsAreUnique
+    type: value
+    condition: Unique
+    description: no two containers may claim the same port
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ss_ContainerPortsAreUnique
+    type: value
+    condition: Unique
+    description: no two containers may claim the same port
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Ds_ContainerPortsAreUnique
+    type: value
+    condition: Unique
+    description: no two containers may claim the same port
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].ports[*].containerPort'
+  - name: Dp_LivenessInitialDelayIsSane
+    type: value
+    condition: Range
+    description: an out-of-range liveness delay stalls or thrashes the rollout
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].livenessProbe.initialDelaySeconds'
+    second: baseline.livenessInitialDelayIsSane
+  - name: Ss_LivenessInitialDelayIsSane
+    type: value
+    condition: Range
+    description: an out-of-range liveness delay stalls or thrashes the rollout
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].livenessProbe.initialDelaySeconds'
+    second: baseline.livenessInitialDelayIsSane
+  - name: Ds_LivenessInitialDelayIsSane
+    type: value
+    condition: Range
+    description: an out-of-range liveness delay stalls or thrashes the rollout
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].livenessProbe.initialDelaySeconds'
+    second: baseline.livenessInitialDelayIsSane
+  - name: Dp_LivenessPeriodIsSane
+    type: value
+    condition: Range
+    description: an out-of-range liveness period stalls or thrashes the rollout
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].livenessProbe.periodSeconds'
+    second: baseline.livenessPeriodIsSane
+  - name: Ss_LivenessPeriodIsSane
+    type: value
+    condition: Range
+    description: an out-of-range liveness period stalls or thrashes the rollout
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].livenessProbe.periodSeconds'
+    second: baseline.livenessPeriodIsSane
+  - name: Ds_LivenessPeriodIsSane
+    type: value
+    condition: Range
+    description: an out-of-range liveness period stalls or thrashes the rollout
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].livenessProbe.periodSeconds'
+    second: baseline.livenessPeriodIsSane
+  - name: Dp_ReadinessInitialDelayIsSane
+    type: value
+    condition: Range
+    description: an out-of-range readiness delay stalls or thrashes the rollout
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].readinessProbe.initialDelaySeconds'
+    second: baseline.readinessInitialDelayIsSane
+  - name: Ss_ReadinessInitialDelayIsSane
+    type: value
+    condition: Range
+    description: an out-of-range readiness delay stalls or thrashes the rollout
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].readinessProbe.initialDelaySeconds'
+    second: baseline.readinessInitialDelayIsSane
+  - name: Ds_ReadinessInitialDelayIsSane
+    type: value
+    condition: Range
+    description: an out-of-range readiness delay stalls or thrashes the rollout
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].readinessProbe.initialDelaySeconds'
+    second: baseline.readinessInitialDelayIsSane
+  - name: Dp_ReadinessPeriodIsSane
+    type: value
+    condition: Range
+    description: an out-of-range readiness period stalls or thrashes the rollout
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].readinessProbe.periodSeconds'
+    second: baseline.readinessPeriodIsSane
+  - name: Ss_ReadinessPeriodIsSane
+    type: value
+    condition: Range
+    description: an out-of-range readiness period stalls or thrashes the rollout
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].readinessProbe.periodSeconds'
+    second: baseline.readinessPeriodIsSane
+  - name: Ds_ReadinessPeriodIsSane
+    type: value
+    condition: Range
+    description: an out-of-range readiness period stalls or thrashes the rollout
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].readinessProbe.periodSeconds'
+    second: baseline.readinessPeriodIsSane
+  - name: Dp_CPURequest
+    type: value
+    condition: Equal
+    description: the container must request the configured CPU
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.requests.cpu'
+    second: baseline.cpuRequest
+  - name: Ss_CPURequest
+    type: value
+    condition: Equal
+    description: the container must request the configured CPU
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.requests.cpu'
+    second: baseline.cpuRequest
+  - name: Ds_CPURequest
+    type: value
+    condition: Equal
+    description: the container must request the configured CPU
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.requests.cpu'
+    second: baseline.cpuRequest
+  - name: Dp_CPURequestInRange
+    type: value
+    condition: QuantityRange
+    description: the container CPU request must be within the acceptable band
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.requests.cpu'
+    second: baseline.cpuRequestInRange
+  - name: Ss_CPURequestInRange
+    type: value
+    condition: QuantityRange
+    description: the container CPU request must be within the acceptable band
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.requests.cpu'
+    second: baseline.cpuRequestInRange
+  - name: Ds_CPURequestInRange
+    type: value
+    condition: QuantityRange
+    description: the container CPU request must be within the acceptable band
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.requests.cpu'
+    second: baseline.cpuRequestInRange
+  - name: Dp_CPULimit
+    type: value
+    condition: Equal
+    description: the container must be capped at the configured CPU limit
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.limits.cpu'
+    second: baseline.cpuLimit
+  - name: Ss_CPULimit
+    type: value
+    condition: Equal
+    description: the container must be capped at the configured CPU limit
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.limits.cpu'
+    second: baseline.cpuLimit
+  - name: Ds_CPULimit
+    type: value
+    condition: Equal
+    description: the container must be capped at the configured CPU limit
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.limits.cpu'
+    second: baseline.cpuLimit
+  - name: Dp_MemoryRequest
+    type: value
+    condition: Equal
+    description: the container must request the configured memory
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.requests.memory'
+    second: baseline.memoryRequest
+  - name: Ss_MemoryRequest
+    type: value
+    condition: Equal
+    description: the container must request the configured memory
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.requests.memory'
+    second: baseline.memoryRequest
+  - name: Ds_MemoryRequest
+    type: value
+    condition: Equal
+    description: the container must request the configured memory
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.requests.memory'
+    second: baseline.memoryRequest
+  - name: Dp_MemoryLimit
+    type: value
+    condition: Equal
+    description: the container must be capped at the configured memory limit
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].resources.limits.memory'
+    second: baseline.memoryLimit
+  - name: Ss_MemoryLimit
+    type: value
+    condition: Equal
+    description: the container must be capped at the configured memory limit
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].resources.limits.memory'
+    second: baseline.memoryLimit
+  - name: Ds_MemoryLimit
+    type: value
+    condition: Equal
+    description: the container must be capped at the configured memory limit
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].resources.limits.memory'
+    second: baseline.memoryLimit
+  - name: Dp_PodRunAsUser
+    type: value
+    condition: Equal
+    description: the pod must run as the configured uid
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.securityContext.runAsUser'
+    second: baseline.podRunAsUser
+  - name: Ss_PodRunAsUser
+    type: value
+    condition: Equal
+    description: the pod must run as the configured uid
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.securityContext.runAsUser'
+    second: baseline.podRunAsUser
+  - name: Ds_PodRunAsUser
+    type: value
+    condition: Equal
+    description: the pod must run as the configured uid
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.securityContext.runAsUser'
+    second: baseline.podRunAsUser
+  - name: Dp_PodRunAsNonRoot
+    type: value
+    condition: Equal
+    description: the pod must enforce non-root
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.securityContext.runAsNonRoot'
+    second: baseline.podRunAsNonRoot
+  - name: Ss_PodRunAsNonRoot
+    type: value
+    condition: Equal
+    description: the pod must enforce non-root
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.securityContext.runAsNonRoot'
+    second: baseline.podRunAsNonRoot
+  - name: Ds_PodRunAsNonRoot
+    type: value
+    condition: Equal
+    description: the pod must enforce non-root
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.securityContext.runAsNonRoot'
+    second: baseline.podRunAsNonRoot
+  - name: Dp_PodFSGroup
+    type: value
+    condition: Equal
+    description: the pod must use the configured fsGroup so mounted volumes are readable
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.securityContext.fsGroup'
+    second: baseline.podFSGroup
+  - name: Ss_PodFSGroup
+    type: value
+    condition: Equal
+    description: the pod must use the configured fsGroup so mounted volumes are readable
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.securityContext.fsGroup'
+    second: baseline.podFSGroup
+  - name: Ds_PodFSGroup
+    type: value
+    condition: Equal
+    description: the pod must use the configured fsGroup so mounted volumes are readable
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.securityContext.fsGroup'
+    second: baseline.podFSGroup
+  - name: Dp_ContainerRunAsNonRoot
+    type: value
+    condition: Equal
+    description: the container must enforce non-root
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].securityContext.runAsNonRoot'
+    second: baseline.containerRunAsNonRoot
+  - name: Ss_ContainerRunAsNonRoot
+    type: value
+    condition: Equal
+    description: the container must enforce non-root
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].securityContext.runAsNonRoot'
+    second: baseline.containerRunAsNonRoot
+  - name: Ds_ContainerRunAsNonRoot
+    type: value
+    condition: Equal
+    description: the container must enforce non-root
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].securityContext.runAsNonRoot'
+    second: baseline.containerRunAsNonRoot
+  - name: Dp_ContainerAllowPrivilegeEscalation
+    type: value
+    condition: Equal
+    description: the container must not allow privilege escalation
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].securityContext.allowPrivilegeEscalation'
+    second: baseline.containerAllowPrivilegeEscalation
+  - name: Ss_ContainerAllowPrivilegeEscalation
+    type: value
+    condition: Equal
+    description: the container must not allow privilege escalation
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].securityContext.allowPrivilegeEscalation'
+    second: baseline.containerAllowPrivilegeEscalation
+  - name: Ds_ContainerAllowPrivilegeEscalation
+    type: value
+    condition: Equal
+    description: the container must not allow privilege escalation
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].securityContext.allowPrivilegeEscalation'
+    second: baseline.containerAllowPrivilegeEscalation
+  - name: Dp_EnvVarNamesAreConventional
+    type: value
+    condition: RegEX
+    description: container env var names must be uppercase with underscores
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[*].name'
+    second: baseline.envVarNamesAreConventional
+  - name: Ss_EnvVarNamesAreConventional
+    type: value
+    condition: RegEX
+    description: container env var names must be uppercase with underscores
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[*].name'
+    second: baseline.envVarNamesAreConventional
+  - name: Ds_EnvVarNamesAreConventional
+    type: value
+    condition: RegEX
+    description: container env var names must be uppercase with underscores
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[*].name'
+    second: baseline.envVarNamesAreConventional
+  - name: Dp_AppEnvIsSet
+    type: value
+    condition: Exists
+    description: the APP_ENV container env var must be set (any non-empty value)
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[?(@.name==''APP_ENV'')].value'
+  - name: Ss_AppEnvIsSet
+    type: value
+    condition: Exists
+    description: the APP_ENV container env var must be set (any non-empty value)
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[?(@.name==''APP_ENV'')].value'
+  - name: Ds_AppEnvIsSet
+    type: value
+    condition: Exists
+    description: the APP_ENV container env var must be set (any non-empty value)
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[?(@.name==''APP_ENV'')].value'
+  - name: Dp_DeploymentAppLabelIsSet
+    type: value
+    condition: Exists
+    description: the Deployment must carry an app label with some value
+    first:
+      manifest: deployment1
+      path: '$.metadata.labels.app'
+  - name: Ss_DeploymentAppLabelIsSet
+    type: value
+    condition: Exists
+    description: the Deployment must carry an app label with some value
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '$.metadata.labels.app'
+  - name: Ds_DeploymentAppLabelIsSet
+    type: value
+    condition: Exists
+    description: the Deployment must carry an app label with some value
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '$.metadata.labels.app'
+  - name: Dp_VolumeNamesFollowPattern
+    type: value
+    condition: RegEX
+    description: volume names must be lowercase alphanumeric with hyphens
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.volumes[*].name'
+    second: baseline.volumeNamesFollowPattern
+  - name: Ss_VolumeNamesFollowPattern
+    type: value
+    condition: RegEX
+    description: volume names must be lowercase alphanumeric with hyphens
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.volumes[*].name'
+    second: baseline.volumeNamesFollowPattern
+  - name: Ds_VolumeNamesFollowPattern
+    type: value
+    condition: RegEX
+    description: volume names must be lowercase alphanumeric with hyphens
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.volumes[*].name'
+    second: baseline.volumeNamesFollowPattern
+  - name: Dp_MountPathsAreAbsolute
+    type: value
+    condition: RegEX
+    description: volume mount paths must be absolute
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].volumeMounts[*].mountPath'
+    second: baseline.mountPathsAreAbsolute
+  - name: Ss_MountPathsAreAbsolute
+    type: value
+    condition: RegEX
+    description: volume mount paths must be absolute
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].volumeMounts[*].mountPath'
+    second: baseline.mountPathsAreAbsolute
+  - name: Ds_MountPathsAreAbsolute
+    type: value
+    condition: RegEX
+    description: volume mount paths must be absolute
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].volumeMounts[*].mountPath'
+    second: baseline.mountPathsAreAbsolute
+  - name: ServiceName
+    type: value
+    condition: Equal
+    description: the Service must be named after the release
+    first:
+      manifest: service1
+      path: '$.metadata.name'
+    second: baseline.serviceName
+  - name: ServiceType
+    type: value
+    condition: Equal
+    description: the Service must use the configured type
+    first:
+      manifest: service1
+      path: '$.spec.type'
+    second: baseline.serviceType
+  - name: MetricsServicePort
+    type: value
+    condition: Equal
+    description: the optional metrics Service must expose the configured port
+    render: [metricsOn]
+    first:
+      manifest: service2
+      path: '$.spec.ports[*].port'
+    second: baseline.metricsServicePort
+  - name: MainServiceStillSelectable
+    type: value
+    condition: Equal
+    description: with two Services rendered, the main Service app port is still selectable by name
+    render: [metricsOn]
+    first:
+      manifest: service1
+      path: '$.spec.ports[?(@.name==''http'')].port'
+    second: baseline.mainServiceStillSelectable
+  - name: Dp_ValuesFilesDriveReplicaCount
+    type: value
+    condition: Equal
+    description: with two -f values files, the replica count comes from the overlay applied last
+    render: [haRegionValues]
+    first:
+      manifest: deployment1
+      path: '${Dp_replicasPath}'
+    second: baseline.valuesFilesDriveReplicaCount
+  - name: Ss_ValuesFilesDriveReplicaCount
+    type: value
+    condition: Equal
+    description: with two -f values files, the replica count comes from the overlay applied last
+    render: [ssPrimary, haRegionValues]
+    first:
+      manifest: statefulset1
+      path: '${Ss_replicasPath}'
+    second: baseline.valuesFilesDriveReplicaCount
+  - name: ValuesFileEnablesMetricsService
+    type: value
+    condition: Equal
+    description: a values file enabling the metrics Service makes it render
+    render: [haValues]
+    first:
+      manifest: service2
+      path: '$.spec.ports[*].port'
+    second: baseline.valuesFileEnablesMetricsService
+  - name: CacheStatefulSetReplicas
+    type: value
+    condition: Equal
+    description: the cache StatefulSet, rendered alongside the primary workload, has its own replica count
+    render: [allWorkloads]
+    first:
+      manifest: statefulset2
+      path: '${Ss_replicasPath}'
+    second: baseline.cacheStatefulSetReplicas
+  - name: AgentDaemonSetSelectorIsSet
+    type: value
+    condition: Exists
+    description: the agent DaemonSet, rendered alongside the others, carries a pod selector
+    render: [allWorkloads]
+    first:
+      manifest: daemonset2
+      path: '$.spec.selector.matchLabels.app'
+  - name: Dp_PrimaryWorkloadDisambiguated
+    type: value
+    condition: Equal
+    description: with a second workload of the same kind rendered, the primary is selectable by name
+    render: [allWorkloads]
+    first:
+      manifest: deployment1
+      path: '$.spec.selector.matchLabels.app'
+    second: baseline.primaryWorkloadDisambiguated
+  - name: Ss_PrimaryWorkloadDisambiguated
+    type: value
+    condition: Equal
+    description: with a second workload of the same kind rendered, the primary is selectable by name
+    render: [ssPrimary, allWorkloads]
+    first:
+      manifest: statefulset1
+      path: '$.spec.selector.matchLabels.app'
+    second: baseline.primaryWorkloadDisambiguated
+  - name: Ds_PrimaryWorkloadDisambiguated
+    type: value
+    condition: Equal
+    description: with a second workload of the same kind rendered, the primary is selectable by name
+    render: [dsPrimary, allWorkloads]
+    first:
+      manifest: daemonset1
+      path: '$.spec.selector.matchLabels.app'
+    second: baseline.primaryWorkloadDisambiguated
+  - name: WorkerDeploymentReplicasDisambiguated
+    type: value
+    condition: Equal
+    description: with two Deployments rendered, the worker is selectable by name and has its own replicas
+    render: [allWorkloads]
+    first:
+      manifest: deployment2
+      path: '${Dp_replicasPath}'
+    second: baseline.workerDeploymentReplicasDisambiguated
+  - name: ServicePortNumbers
+    type: value
+    condition: Equal
+    description: the Service must expose exactly the configured ports
+    first:
+      manifest: service1
+      path: '$.spec.ports[*].port'
+    second: baseline.servicePortNumbers
+  - name: ServicePortNames
+    type: value
+    condition: Equal
+    description: the Service ports must carry the configured names
+    first:
+      manifest: service1
+      path: '$.spec.ports[*].name'
+    second: baseline.servicePortNames
+  - name: ConfigMapName
+    type: value
+    condition: Equal
+    description: the ConfigMap must be named after the release
+    first:
+      manifest: configmap1
+      path: '$.metadata.name'
+    second: baseline.configMapName
+  - name: CollectorReceiverPort
+    type: value
+    condition: Equal
+    description: the collector OTLP receiver must listen on the configured port
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.receivers.otlp.protocols.http.endpoint'
+      extract: portFromEndpoint
+    second: baseline.collectorReceiverPort
+  - name: CollectorHealthPort
+    type: value
+    condition: Equal
+    description: the collector health_check extension must listen on the configured port
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.endpoint'
+      extract: portFromEndpoint
+    second: baseline.collectorHealthPort
+  - name: CollectorHealthPath
+    type: value
+    condition: Equal
+    description: the collector health_check extension must serve the configured path
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.extensions.health_check.path'
+    second: baseline.collectorHealthPath
+  - name: CollectorLogLevelNotTooVerbose
+    type: value
+    condition: NoneOf
+    description: a debug/trace collector log level floods the log pipeline in production
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.service.telemetry.logs.level'
+    second: baseline.collectorLogLevelNotTooVerbose
+  - name: PipelinesStartWithRequiredProcessor
+    type: value
+    condition: Equal
+    description: every pipeline must run the memory limiter first or the collector can OOM
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.service.pipelines.*.processors[0]'
+    second: baseline.pipelinesStartWithRequiredProcessor
+  - name: ServiceAccountName
+    type: value
+    condition: Equal
+    description: the ServiceAccount must use the configured name
+    first:
+      manifest: serviceaccount1
+      path: '$.metadata.name'
+    second: baseline.serviceAccountName
+  - name: ServiceAccountNameIsDNSSubdomain
+    type: value
+    condition: RegEX
+    description: the ServiceAccount name must be a valid DNS subdomain
+    first:
+      manifest: serviceaccount1
+      path: '$.metadata.name'
+    second: baseline.serviceAccountNameIsDNSSubdomain
+  - name: RoleName
+    type: value
+    condition: Equal
+    description: the Role must be named after the release
+    first:
+      manifest: role1
+      path: '$.metadata.name'
+    second: baseline.roleName
+  - name: RoleBindingName
+    type: value
+    condition: Equal
+    description: the RoleBinding must be named after the release
+    first:
+      manifest: rolebinding1
+      path: '$.metadata.name'
+    second: baseline.roleBindingName
+  - name: RoleVerbsAreValid
+    type: value
+    condition: Subset
+    description: every RBAC verb must be a real Kubernetes verb
+    first:
+      manifest: role1
+      path: '$.rules[*].verbs[*]'
+    second: baseline.roleVerbsAreValid
+  - name: RoleBindingRoleRefKind
+    type: value
+    condition: Equal
+    description: the RoleBinding must bind a Role, not a ClusterRole
+    first:
+      manifest: rolebinding1
+      path: '$.roleRef.kind'
+    second: baseline.roleBindingRoleRefKind
+  - name: RoleBindingRoleRefAPIGroup
+    type: value
+    condition: Equal
+    description: the RoleBinding roleRef must use the RBAC API group
+    first:
+      manifest: rolebinding1
+      path: '$.roleRef.apiGroup'
+    second: baseline.roleBindingRoleRefAPIGroup
+  - name: RoleBindingSubjectKind
+    type: value
+    condition: Equal
+    description: the RoleBinding subject must be a ServiceAccount
+    first:
+      manifest: rolebinding1
+      path: '$.subjects[*].kind'
+    second: baseline.roleBindingSubjectKind
+  - name: RouteName
+    type: value
+    condition: Equal
+    platform: openshift
+    description: the Route must be named after the release
+    first:
+      manifest: route1
+      path: '$.metadata.name'
+    second: baseline.routeName
+  - name: RouteNameIsDNSSubdomain
+    type: value
+    condition: RegEX
+    platform: openshift
+    description: the Route name must be a valid DNS subdomain
+    first:
+      manifest: route1
+      path: '$.metadata.name'
+    second: baseline.routeNameIsDNSSubdomain
+  - name: RouteAPIVersion
+    type: value
+    condition: Equal
+    platform: openshift
+    description: the Route must use the OpenShift Route API version
+    first:
+      manifest: route1
+      path: '$.apiVersion'
+    second: baseline.routeAPIVersion
+  - name: RouteHost
+    type: value
+    condition: Equal
+    platform: openshift
+    description: the Route must publish the configured host
+    first:
+      manifest: route1
+      path: '$.spec.host'
+    second: baseline.routeHost
+  - name: RouteNamespace
+    type: value
+    condition: Equal
+    platform: openshift
+    description: the Route must be rendered into the configured namespace
+    first:
+      manifest: route1
+      path: '$.metadata.namespace'
+    second: baseline.routeNamespace
+  - name: RoleBindingSubjectNamespace
+    type: value
+    condition: Equal
+    description: the RoleBinding subject must name the ServiceAccount's namespace
+    first:
+      manifest: rolebinding1
+      path: '$.subjects[*].namespace'
+    second: baseline.roleBindingSubjectNamespace
+  - name: RouteTargetKind
+    type: value
+    condition: Equal
+    platform: openshift
+    description: the Route must target a Service
+    first:
+      manifest: route1
+      path: '$.spec.to.kind'
+    second: baseline.routeTargetKind
+  - name: Dp_ContainerImageRegistry_dev
+    type: value
+    condition: Equal
+    description: in dev the image must be pulled from dev-registry.example.com/otel
+    render: [devRegistry]
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].image'
+    second: baseline.containerImageRegistry_dev
+  - name: Ss_ContainerImageRegistry_dev
+    type: value
+    condition: Equal
+    description: in dev the image must be pulled from dev-registry.example.com/otel
+    render: [ssPrimary, devRegistry]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].image'
+    second: baseline.containerImageRegistry_dev
+  - name: Ds_ContainerImageRegistry_dev
+    type: value
+    condition: Equal
+    description: in dev the image must be pulled from dev-registry.example.com/otel
+    render: [dsPrimary, devRegistry]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].image'
+    second: baseline.containerImageRegistry_dev
+  - name: Dp_ContainerImageRegistry_prod
+    type: value
+    condition: Equal
+    description: in prod the image must be pulled from gcr.io/prod-project/otel
+    render: [prodRegistry]
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].image'
+    second: baseline.containerImageRegistry_prod
+  - name: Ss_ContainerImageRegistry_prod
+    type: value
+    condition: Equal
+    description: in prod the image must be pulled from gcr.io/prod-project/otel
+    render: [ssPrimary, prodRegistry]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].image'
+    second: baseline.containerImageRegistry_prod
+  - name: Ds_ContainerImageRegistry_prod
+    type: value
+    condition: Equal
+    description: in prod the image must be pulled from gcr.io/prod-project/otel
+    render: [dsPrimary, prodRegistry]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].image'
+    second: baseline.containerImageRegistry_prod
+  - name: ServiceAppPortNameIsConfigurable
+    type: value
+    condition: Equal
+    description: overriding the app port name must change the rendered Service port name
+    render: [grpcPortName]
+    first:
+      manifest: service1
+      path: '$.spec.ports[*].name'
+    second: baseline.serviceAppPortNameIsConfigurable
+  - name: Dp_CredentialsEnvValue
+    type: value
+    condition: Equal
+    description: the credentials env var must carry the configured path
+    first:
+      manifest: deployment1
+      path: '${Dp_podSpecPath}.containers[*].env[?(@.name==''GOOGLE_APPLICATION_CREDENTIALS'')].value'
+    second: baseline.credentialsEnvValue
+  - name: Ss_CredentialsEnvValue
+    type: value
+    condition: Equal
+    description: the credentials env var must carry the configured path
+    render: [ssPrimary]
+    first:
+      manifest: statefulset1
+      path: '${Ss_podSpecPath}.containers[*].env[?(@.name==''GOOGLE_APPLICATION_CREDENTIALS'')].value'
+    second: baseline.credentialsEnvValue
+  - name: Ds_CredentialsEnvValue
+    type: value
+    condition: Equal
+    description: the credentials env var must carry the configured path
+    render: [dsPrimary]
+    first:
+      manifest: daemonset1
+      path: '${Ds_podSpecPath}.containers[*].env[?(@.name==''GOOGLE_APPLICATION_CREDENTIALS'')].value'
+    second: baseline.credentialsEnvValue
+  - name: ConfigMapData_APP_ENV
+    type: value
+    condition: Equal
+    description: ConfigMap data APP_ENV must carry the configured value
+    first:
+      manifest: configmap1
+      path: '$.data.APP_ENV'
+    second: baseline.configMapData_APP_ENV
+  - name: ConfigMapData_LOG_LEVEL
+    type: value
+    condition: Equal
+    description: ConfigMap data LOG_LEVEL must carry the configured value
+    first:
+      manifest: configmap1
+      path: '$.data.LOG_LEVEL'
+    second: baseline.configMapData_LOG_LEVEL
+  - name: ConfigMapData_APP_NAME
+    type: value
+    condition: Equal
+    description: ConfigMap data APP_NAME must carry the configured value
+    first:
+      manifest: configmap1
+      path: '$.data.APP_NAME'
+    second: baseline.configMapData_APP_NAME
+  - name: CollectorPipelineProcessors_traces
+    type: value
+    condition: Equal
+    description: the traces pipeline must run the configured processors
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.service.pipelines.traces.processors[*]'
+    second: baseline.collectorPipelineProcessors_traces
+  - name: CollectorPipelineProcessors_metrics
+    type: value
+    condition: Equal
+    description: the metrics pipeline must run the configured processors
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.service.pipelines.metrics.processors[*]'
+    second: baseline.collectorPipelineProcessors_metrics
+  - name: CollectorPipelineProcessors_logs
+    type: value
+    condition: Equal
+    description: the logs pipeline must run the configured processors
+    first:
+      manifest: configmap1
+      path: '${Cm_configPath} > $.service.pipelines.logs.processors[*]'
+    second: baseline.collectorPipelineProcessors_logs
+  - name: RoleRuleResources_0
+    type: value
+    condition: Equal
+    description: RBAC rule 0 must grant the configured resources
+    first:
+      manifest: role1
+      path: '$.rules[0].resources[*]'
+    second: baseline.roleRuleResources_0
+  - name: RoleRuleVerbs_0
+    type: value
+    condition: Equal
+    description: RBAC rule 0 must grant the configured verbs
+    first:
+      manifest: role1
+      path: '$.rules[0].verbs[*]'
+    second: baseline.roleRuleVerbs_0

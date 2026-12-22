@@ -1,0 +1,156 @@
+# Optional: render a StatefulSet, DaemonSet, and a 2nd Deployment at once,
+# to exercise multi-workload + same-kind disambiguation.
+extraWorkloads:
+  enabled: false
+  workerReplicas: 3
+  cacheReplicas: 2
+
+# Optional second Service, to exercise multi-resource disambiguation
+metricsService:
+  enabled: false
+  port: 9090
+
+# Workload kind: Deployment (default) or StatefulSet
+workload:
+  kind: Deployment
+
+# Image Configuration
+image:
+  registry: ""                   # Optional per-environment registry, e.g. gcr.io/my-project
+  repository: nginx              # Image repository/name
+  tag: "1.24.0"                  # Image tag/version
+  pullPolicy: IfNotPresent       # Image pull policy
+
+# Service Port Configuration
+service:
+  type: ClusterIP
+  appPort: 8080                  # Main application port (OTLP HTTP receiver)
+  appPortName: http              # Named port/alias for the app port
+  healthPort: 8081               # Health check port (different from app port)
+  healthPortName: health         # Named port/alias for the health port
+
+# Ingress Configuration (required by templates)
+ingress:
+  enabled: false
+  className: nginx
+  paths:
+    - path: /
+      port: 8080
+
+# Service Account Configuration (required by templates)
+serviceAccount:
+  create: true
+  name: my-app-sa
+
+# Security Context (required by templates)
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 2000
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+
+# Resource Configuration (required by templates)
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+# Labels Configuration - Configurable required labels
+labels:
+  # Common labels
+  app: my-app                    # Application name
+  version: "1.0.0"              # Application version
+
+  # Required labels (validation will check these)
+  team: platform-team            # Team responsible
+  environment: production        # Environment (dev, staging, production)
+
+  # Optional labels
+  managed-by: helm               # Label management tool
+  created-by: terraform          # Infrastructure tool
+
+# Configuration Map (required by templates)
+configMap:
+  APP_ENV: production
+  LOG_LEVEL: info
+  APP_NAME: my-app
+
+# Extra container environment variables (e.g. credentials for exporting to GCO)
+env:
+  GOOGLE_APPLICATION_CREDENTIALS: /var/secrets/google/key.json
+
+# Collector configuration rendered into the ConfigMap as collector.yaml.
+# Receiver/extension ports here are the source of truth that the deployment's
+# container ports, service ports, and health probes must line up with.
+collector:
+  logLevel: info                 # service.telemetry.logs.level (debug processor / collector logs)
+  debugVerbosity: normal         # debug exporter verbosity
+  receiverHttpPort: 8080         # OTLP HTTP receiver endpoint port (matches service.appPort)
+  health:
+    port: 8081                   # health_check extension endpoint port (matches service.healthPort)
+    path: /                      # health_check path (default "/")
+  pipelines:
+    - name: traces
+      processors: [memory_limiter, batch]
+    - name: metrics
+      processors: [memory_limiter, batch]
+    - name: logs
+      processors: [memory_limiter, batch]
+
+# Volumes (required by templates)
+volumes:
+  - name: config
+    configMap:
+      name: my-app-config
+  - name: cache
+    emptyDir: {}
+
+# Volume Mounts (required by templates)
+volumeMounts:
+  - name: config
+    mountPath: /etc/config
+  - name: cache
+    mountPath: /var/cache
+
+# RBAC Configuration (required by templates)
+rbac:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: ["configmaps"]
+      verbs: ["get", "list"]
+
+# Liveness and Readiness Probes (required by templates)
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 30
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 8080
+  initialDelaySeconds: 5
+  periodSeconds: 5
+
+# Replica count
+replicaCount: 2
+
+# Platform selection: kubernetes or openshift
+platform: openshift
+
+# OpenShift-specific configuration
+openshift:
+  enabled: true
+  route:
+    enabled: true
+    host: my-app.example.com
+    tls:
+      enabled: false
+      termination: edge

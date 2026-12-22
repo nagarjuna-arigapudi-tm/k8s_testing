@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-service
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  type: {{ .Values.service.type | default "ClusterIP" }}
+  ports:
+  - name: {{ .Values.service.appPortName | default "http" }}
+    port: {{ .Values.service.appPort | default .Values.service.port | default 8080 }}
+    targetPort: {{ .Values.service.targetPort | default (.Values.service.appPortName | default "http") }}
+    protocol: TCP
+  {{- if .Values.service.healthPort }}
+  - name: {{ .Values.service.healthPortName | default "health" }}
+    port: {{ .Values.service.healthPort }}
+    targetPort: {{ .Values.service.healthPortName | default "health" }}
+    protocol: TCP
+  {{- end }}
+  selector:
+    app: {{ .Release.Name }}
